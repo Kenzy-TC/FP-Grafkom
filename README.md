@@ -8,7 +8,7 @@ punya pencahayaan lengkapnya sendiri.
 |---|---|
 | Unity | **6000.6.12f1** (Unity 6), Universal Render Pipeline 17.6 |
 | Platform | Windows 64-bit |
-| Build | <!-- LINK_BUILD --> |
+| Build | https://github.com/Kenzy-TC/FP-Grafkom/releases/tag/v1.0 |
 | Video demo (3–5 menit) | <!-- LINK_VIDEO --> |
 | Repository | https://github.com/Kenzy-TC/FP-Grafkom |
 
@@ -16,8 +16,8 @@ punya pencahayaan lengkapnya sendiri.
 
 | Nama | NRP | Kontribusi |
 |---|---|---|
-| ______________ | ______________ | **Art & lighting** — blockout dan modelling Blender (pulau, kubah observatorium, planter, Orrery, konsol, tuas, teleskop), UV & tekstur buatan sendiri, material PBR + remap material asset eksternal, setup lighting (sun mixed, lampu baked, light probes, reflection probe), bake 3 lightmap scenario, Global Volume & volume per cuaca, kamera sinematik, perekaman video demo |
-| ______________ | ______________ | **Interaksi, shader & optimasi** — first-person controller, sistem interaksi (tuas cuaca, Orrery core, teleskop, plakat info) + HUD/prompt, WeatherController & switch lightmap runtime, 3 Shader Graph (kaca, daun bergoyang, triplanar batu berlumut) + skybox blend, partikel (spora, hujan, kabut, burst tuas & Orrery), optimasi (static batching, SRP Batcher, LOD, occlusion culling, preset grafis) + benchmark before/after, README & CREDITS |
+| Nathanael Oliver Amadhika Yuswana | 5025241109 | **Art & lighting** — blockout dan modelling Blender (pulau, kubah observatorium, planter, Orrery, konsol, tuas, teleskop), UV & tekstur buatan sendiri, material PBR + remap material asset eksternal, setup lighting (sun mixed, lampu baked, light probes, reflection probe), bake 3 lightmap scenario, Global Volume & volume per cuaca, kamera sinematik, perekaman video demo |
+| Mario Napitupulu | 5025241085 | **Interaksi, shader & optimasi** — first-person controller, sistem interaksi (tuas cuaca, Orrery core, teleskop, plakat info) + HUD/prompt, WeatherController & switch lightmap runtime, 3 Shader Graph (kaca, daun bergoyang, triplanar batu berlumut) + skybox blend, partikel (spora, hujan, kabut, burst tuas & Orrery), optimasi (static batching, SRP Batcher, LOD, occlusion culling, preset grafis) + benchmark before/after, README & CREDITS |
 
 ---
 
