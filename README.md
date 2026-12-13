@@ -163,7 +163,7 @@ VFX yang terhubung ke interaksi:
 - Bloom: threshold 1.05, intensity 0.45, scatter 0.65.
 - Color Adjustments: post exposure 0.1, contrast 10, saturation 8.
 - Vignette 0.25 / 0.40.
-- Depth of Field Gaussian (35–140 m) untuk pulau di kejauhan.
+- Depth of Field Gaussian (70–240 m) untuk pulau di kejauhan.
 
 **Volume tambahan:**
 - **AO:** URP menyediakan AO sebagai renderer feature SSAO di `PC_Renderer` (intensity 0.8, radius 0.35).
