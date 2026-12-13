@@ -34,8 +34,9 @@ Konsol di sisi utara mengendalikan iklim kubah:
 | **Mystic Rain** | langit mendung, hujan dan kabut tanah, kaca basah, lampu gantung lebih terang |
 | **Aether Wind** | langit berkabut kebiruan, tanaman bergoyang kuat, Orrery berputar sangat cepat |
 
-Area yang bisa dijelajahi: **dermaga kedatangan** (titik spawn), jembatan, **aula utama** di bawah kubah,
-dan **balkon observasi** di belakang kubah dengan teleskop.
+Area yang bisa dijelajahi: **dermaga kedatangan** (titik spawn), jembatan, **aula utama** di bawah kubah
+(masuk lewat **pintu depan**), dan **balkon observasi** di belakang kubah (lewat **pintu belakang**) dengan teleskop.
+Batu-batu besar mengelilingi tepi pulau, di antara dinding kaca dan tebing.
 
 **Koleksi Flora Nusantara** (semua dimodelkan sendiri di Blender, satu atlas tekstur `T_Flora_Atlas`):
 
@@ -46,6 +47,9 @@ dan **balkon observasi** di belakang kubah dengan teleskop.
 | Rafflesia | *Rafflesia arnoldii* (puspa langka) | tanaman utama bedeng tenggara |
 | Kantong Semar | *Nepenthes* sp. | mengelilingi tanaman utama di keempat bedeng |
 | Anggrek Bulan | *Phalaenopsis amabilis* (puspa pesona) | 6 pot batu di dekat dinding kubah |
+
+Setiap jenis tanaman punya papan label kecil di jalur depan bedengnya. Label dan tanamannya sendiri bisa diklik
+untuk membaca keterangan tanaman tersebut (lihat Interaksi #5).
 
 ## 2. Cara menjalankan
 
@@ -80,19 +84,23 @@ dan **balkon observasi** di belakang kubah dengan teleskop.
 | R | kembali ke dermaga |
 | Esc | jeda; juga menutup panel info dan teleskop |
 
-## 4. Interaksi (4 jenis)
+## 4. Interaksi (6 jenis)
 
 | # | Objek | Aksi | Efek |
 |---|---|---|---|
 | 1 | 3 tuas di **konsol cuaca** | ganti cuaca | lightmap, probe, langit, kabut, cahaya matahari, post-processing, partikel, `_RainAmount` / `_WindStrength`, dan kecepatan Orrery ikut berubah. Tuas beranimasi, lampu indikator menyala, dan muncul **burst** percikan (VFX_LeverBurst) |
 | 2 | **Inti Orrery** | sentuh inti surya | burst VFX_OrreryPulse, kilatan cahaya, lalu cincin dan partikel energi berputar sampai 4× lebih cepat dan pelan-pelan kembali normal |
-| 3 | **Teleskop** di balkon | melihat melalui teleskop | kamera pindah ke eyepiece, FOV menyempit (zoom), mouse mengarahkan tabung, dan Volume "scope" aktif (vignette, lens distortion, chromatic aberration) |
-| 4 | 4 **podium info** | membaca | panel informasi tentang dermaga, Orrery, flora, dan balkon |
+| 3 | **Teleskop** di balkon | melihat melalui teleskop | kamera pindah ke eyepiece, FOV menyempit (zoom), mouse mengarahkan tabung, dan Volume "scope" aktif (vignette, lens distortion, chromatic aberration). Renderer teleskop disembunyikan selama dipakai supaya tabungnya tidak menutupi pandangan |
+| 4 | 4 **podium info** | membaca | panel informasi tentang dermaga, Orrery, koleksi flora, dan balkon |
+| 5 | **Label & tanaman Flora Nusantara** (5 label + semua tanaman) | membaca info tanaman | panel berisi nama ilmiah, suku, ciri, dan asal tiap tanaman: Pakis Haji, Bunga Bangkai, Rafflesia, Kantong Semar, Anggrek Bulan |
+| 6 | **Pintu depan & pintu belakang** kubah | buka / tutup | dua daun pintu kaca berputar pada engselnya ke dalam aula (smoothstep, 0.9 detik). Pintu yang tertutup benar-benar menghalangi pemain |
 
 Script interaksi:
 - Semua interaksi lewat `PlayerInteraction`: raycast dari tengah layar ke layer **Interactable** (layer 6), jarak 3 m.
 - Setiap objek mengimplementasikan `IInteractable`.
-- Semua objek yang dilalui pemain punya collider: mesh collider untuk lantai, kubah, kaca, jembatan, dan balkon; box/capsule collider untuk properti.
+- Semua objek yang dilalui pemain punya collider: mesh collider untuk lantai, kubah, kaca, jembatan, balkon, dan batu; box/capsule collider untuk properti.
+- **Kaca kubah memakai mesh collider dua sisi.** Mesh kaca hanya satu lapis dengan normal menghadap ke luar, sedangkan mesh collider PhysX hanya satu sisi untuk sweep CharacterController, sehingga pemain bisa menembus kaca dari dalam. `SkywardScene.GlassCollider` membuat mesh collider terpisah (`Assets/Art/Generated/SM_Dome_Glass_Collider.asset`) yang setiap segitiganya ada dalam dua arah. Mesh yang dirender tidak berubah.
+- **Pintu:** setiap daun pintu punya BoxCollider + Rigidbody kinematic (padat dan ikut berputar). Ambang pintu punya BoxCollider trigger di layer Interactable sebagai target raycast.
 
 ## 5. Lighting
 
@@ -284,6 +292,7 @@ Diambil dari build (1920×1080, preset Ultra, otomatis oleh benchmark). Semua ad
 ```
 Assets/
   Art/Models/Own/        model FBX buatan sendiri (Blender)
+  Art/Generated/         mesh yang dibuat pipeline editor (collider kaca dua sisi)
   Art/External/          model & tekstur CC0 (Poly Haven / ambientCG)
   Art/Textures/Own/      tekstur buatan sendiri
   Art/HDRI/              3 HDRI langit

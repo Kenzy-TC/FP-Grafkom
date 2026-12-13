@@ -5,7 +5,9 @@ namespace SkywardObservatory
 {
     /// <summary>Interaction type 4: look through the brass telescope on the observation balcony.
     /// The player camera moves to the eyepiece, FOV narrows (zoom), mouse aims the tube,
-    /// a "scope" Volume (vignette + DOF) fades in. E / Esc / right mouse button exits.</summary>
+    /// a "scope" Volume (vignette + DOF) fades in. E / Esc / right mouse button exits.
+    /// The telescope's own renderers are hidden while looking through it: the camera sits behind the tube,
+    /// so otherwise the tube itself fills the narrow zoomed view.</summary>
     [RequireComponent(typeof(Collider))]
     public class TelescopeInteractable : MonoBehaviour, IInteractable
     {
@@ -16,6 +18,8 @@ namespace SkywardObservatory
         [SerializeField] private Volume scopeVolume;
         [SerializeField] private float zoomFov = 14f;
         [SerializeField] private float sensitivity = 0.6f;
+        [SerializeField] private Renderer[] hideWhileViewing = new Renderer[0];   // tabung + tripod teleskop
+        [SerializeField] private Transform aimTarget;                             // bidikan awal: pulau melayang di kejauhan
 
         public static bool Active { get; private set; }
         public string PromptMessage => "[E] Lihat melalui teleskop";
@@ -35,7 +39,15 @@ namespace SkywardObservatory
             _fov = playerCamera.fieldOfView;
             playerCamera.transform.SetParent(eyepiece, false);
             playerCamera.transform.localPosition = Vector3.zero; playerCamera.transform.localRotation = Quaternion.identity;
-            _yaw = 0f; _pitch = -8f;
+            _yaw = 0f; _pitch = 2f;
+            if (aimTarget && tube)
+            {
+                // arah ke target dalam ruang lokal tabung (posisi diam) -> yaw / pitch awal
+                var d = Quaternion.Inverse(tube.parent.rotation * _tubeRest) * (aimTarget.position - eyepiece.position);
+                _yaw = Mathf.Clamp(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -70f, 70f);
+                _pitch = Mathf.Clamp(-Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -35f, 30f);
+            }
+            SetHidden(true);
             Hud.Instance?.ShowScope(true);
             Hud.Instance?.Toast("Teleskop: gerakkan mouse untuk membidik, [E] / [Esc] keluar");
         }
@@ -43,6 +55,7 @@ namespace SkywardObservatory
         private void Exit()
         {
             Active = false;
+            SetHidden(false);
             playerCamera.transform.SetParent(_camParent, false);
             playerCamera.transform.localPosition = _camLocalPos; playerCamera.transform.localRotation = _camLocalRot;
             playerCamera.fieldOfView = _fov;
@@ -71,7 +84,12 @@ namespace SkywardObservatory
             }
         }
 
-        public void Setup(Transform t, Transform eye, FirstPersonController p, Camera c, Volume v)
-        { tube = t; eyepiece = eye; player = p; playerCamera = c; scopeVolume = v; }
+        private void SetHidden(bool hidden)
+        {
+            foreach (var r in hideWhileViewing) if (r) r.enabled = !hidden;
+        }
+
+        public void Setup(Transform t, Transform eye, FirstPersonController p, Camera c, Volume v, Renderer[] hide, Transform target)
+        { tube = t; eyepiece = eye; player = p; playerCamera = c; scopeVolume = v; hideWhileViewing = hide; aimTarget = target; }
     }
 }

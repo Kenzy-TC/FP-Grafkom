@@ -868,6 +868,48 @@ def build_telescope():
     tube.rotation_euler = (0, 0, 0)
     register("SM_Telescope", root)
 
+def build_door():
+    """Double glass door for the dome door bays (bay = 15 deg at R 10 -> ~2.6 m wide, glass open below 2.92 m).
+    Door plane = Blender XZ (thickness along Y); placed in Unity 9.4 m from the hall centre, swinging inwards.
+    Leaves have their pivot on the hinge so Unity can rotate them around local Y."""
+    root = empty("SM_Door")
+    post_x, post_w, post_d, top = 1.36, 0.12, 0.24, 2.74
+    mb = MB("Door_Frame")
+    for sx in (-1, 1):
+        mb.box((sx * post_x, 0, top / 2), (post_w, post_d, top), "Brass_Aged")              # jambs
+        mb.box((sx * post_x, 0, 0.06), (post_w + 0.06, post_d + 0.06, 0.12), "Brass_Aged")  # jamb plinths
+    mb.box((0, 0, top + 0.06), (2 * post_x + post_w, post_d, 0.12), "Brass_Aged")           # lintel
+    mb.box((0, 0, top + 0.005), (2 * post_x - post_w, 0.1, 0.03), "Brass_Polished")         # stop strip
+    frame = mb.finish(); polish(frame); frame.parent = root
+
+    hinge = post_x - post_w / 2            # 1.30
+    w, gap, t = hinge - 0.02, 0.02, 0.06   # leaf width 1.28, centre gap, thickness
+    z0, z1 = 0.03, top - 0.02
+    for side, sx in (("L", -1), ("R", 1)):
+        mb = MB("Door_Leaf_" + side)
+        hx = sx * hinge                    # hinge edge
+        mx = sx * gap                      # meeting edge
+        cx = (hx + mx) / 2
+        # stiles (0.1 m wide) at the hinge edge and the meeting edge
+        for c in (hx - sx * 0.05, mx + sx * 0.05):
+            mb.box((c, 0, (z0 + z1) / 2), (0.1, t, z1 - z0), "Brass_Aged")
+        inner_w = w - 0.2
+        for (za, zb) in ((z0, 0.33), (1.05, 1.15), (z1 - 0.12, z1)):          # kick rail, mid rail, top rail
+            mb.box((cx, 0, (za + zb) / 2), (inner_w, t, zb - za), "Brass_Aged")
+        for (za, zb) in ((0.33, 1.05), (1.15, z1 - 0.12)):                     # glass panes
+            mb.box((cx, 0, (za + zb) / 2), (inner_w, 0.02, zb - za), "Dome_Glass")
+        # decorative diagonal brass bars across the upper pane
+        for zc in (1.6, 2.15):
+            mb.box((cx, 0, zc), (inner_w, 0.03, 0.025), "Brass_Polished")
+        # push bars on both faces next to the meeting stile
+        hb = mx + sx * 0.18
+        for fy in (-1, 1):
+            mb.box((hb, fy * (t / 2 + 0.035), 1.05), (0.03, 0.03, 0.5), "Brass_Polished")
+            for zz in (0.82, 1.28):
+                mb.box((hb, fy * (t / 2 + 0.018), zz), (0.025, 0.035, 0.025), "Brass_Polished")
+        leaf = mb.finish(loc=(hx, 0, 0)); polish(leaf); leaf.parent = root
+    register("SM_Door", root)
+
 def build_lectern():
     mb = MB("SM_InfoLectern")
     mb.lathe([(0.25, 0), (0.25, 0.05), (0.06, 0.1), (0.05, 0.95), (0.0, 0.95)], 16, "Brass_Aged")
@@ -881,7 +923,7 @@ clean()
 build_dome(); build_floor(); build_planter(); build_pots(); build_orrery(); build_console()
 build_pakis_haji(); build_bunga_bangkai(); build_rafflesia(); build_kantong_semar(); build_anggrek_bulan()
 build_islands(); build_bridge(); build_dock(); build_balcony()
-build_lamps(); build_telescope(); build_lectern()
+build_lamps(); build_telescope(); build_lectern(); build_door()
 
 bpy.ops.wm.save_as_mainfile(filepath=BLEND_OUT)
 

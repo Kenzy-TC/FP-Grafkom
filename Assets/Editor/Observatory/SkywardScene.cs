@@ -129,6 +129,71 @@ namespace SkywardObservatory.EditorTools
             return go;
         }
 
+        /// <summary>The dome glass is a single thin shell with outward normals. PhysX mesh colliders are one-sided for
+        /// CharacterController sweeps, so from inside the hall the player walked straight through the glass.
+        /// The collider gets its own mesh with every triangle in both windings (the rendered mesh is unchanged).</summary>
+        private static void GlassCollider(GameObject glass)
+        {
+            var mf = glass.GetComponentInChildren<MeshFilter>();
+            var src = mf.sharedMesh;
+            var m = new Mesh { name = src.name + "_Collider_2Sided", indexFormat = src.indexFormat };
+            m.vertices = src.vertices;
+            var t = src.triangles; var both = new int[t.Length * 2];
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                both[i] = t[i]; both[i + 1] = t[i + 1]; both[i + 2] = t[i + 2];
+                both[t.Length + i] = t[i]; both[t.Length + i + 1] = t[i + 2]; both[t.Length + i + 2] = t[i + 1];
+            }
+            m.triangles = both; m.RecalculateBounds();
+            SkywardUtil.SaveAsset(m, "Assets/Art/Generated/SM_Dome_Glass_Collider.asset");
+            var mc = mf.GetComponent<MeshCollider>();
+            if (mc == null) mc = mf.gameObject.AddComponent<MeshCollider>();
+            mc.sharedMesh = m;
+            Debug.Log($"[Skyward] glass collider: {t.Length / 3} -> {both.Length / 3} triangles (two-sided)");
+        }
+
+        /// <summary>Places one rock on the island rim between the dome glass (r 10) and the cliff edge.
+        /// The rock is scaled to a footprint diameter, grounded on the LOWEST of 9 raycasts over its footprint and
+        /// sunk by a quarter of its height, so no part hangs over the void. If a sample misses the island
+        /// (footprint over the edge) the rock moves inwards / gets smaller and is tried again.</summary>
+        private static bool PlaceRock(GameObject go, float r, float deg, float diameter)
+        {
+            var baseScale = go.transform.localScale;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                go.transform.localScale = baseScale;
+                var b0 = SkywardUtil.WorldBounds(go);
+                float s = diameter / Mathf.Max(0.01f, Mathf.Max(b0.size.x, b0.size.z));
+                go.transform.localScale = baseScale * s;
+                var b = SkywardUtil.WorldBounds(go);
+                var target = Polar(r, deg, 0f);
+                go.transform.position += new Vector3(target.x - b.center.x, 0f, target.z - b.center.z);
+                Physics.SyncTransforms();
+                b = SkywardUtil.WorldBounds(go);
+                float ext = Mathf.Max(b.extents.x, b.extents.z);
+                bool ok = r - ext >= 10.45f;    // keep clear of the dome glass / floor ring
+                float lowest = float.MaxValue;
+                for (int i = -1; i <= 1 && ok; i++)
+                    for (int j = -1; j <= 1 && ok; j++)
+                    {
+                        var p = new Vector3(b.center.x + i * b.extents.x * 0.9f, 30f, b.center.z + j * b.extents.z * 0.9f);
+                        var hit = Physics.RaycastAll(p, Vector3.down, 80f)
+                            .Where(h => !h.collider.transform.IsChildOf(go.transform) && !h.collider.isTrigger && h.point.y < 0.2f && h.point.y > -2f)
+                            .OrderBy(h => h.distance).FirstOrDefault();
+                        if (hit.collider == null) ok = false; else lowest = Mathf.Min(lowest, hit.point.y);
+                    }
+                if (ok)
+                {
+                    go.transform.position += Vector3.up * (lowest - b.min.y - b.size.y * 0.25f);
+                    return true;
+                }
+                r -= 0.2f; diameter *= 0.9f;
+            }
+            Debug.LogWarning($"[Skyward] rock at {deg:0} deg does not fit on the rim, removed");
+            Object.DestroyImmediate(go);
+            return false;
+        }
+
         private static Light PointLight(Transform parent, string name, Vector3 pos, Color c, float intensity, float range, LightmapBakeType mode, bool shadows)
         {
             var go = new GameObject(name);
@@ -165,16 +230,22 @@ namespace SkywardObservatory.EditorTools
             Static(islandS, 0.3f); SetupLOD(islandS, true); MeshColliders(islandS); Shadows(islandS, false);
             // [Tambahan] distant floating islets for the vista (same mesh, scaled)
             var far = new[] { (new Vector3(-34f, -9f, 18f), 0.8f, 30f), (new Vector3(38f, -5f, -8f), 0.65f, 110f), (new Vector3(14f, 7f, 48f), 0.5f, 200f), (new Vector3(-22f, 4f, -44f), 0.55f, 300f) };
+            Transform scopeTarget = null;
             foreach (var (p, s, y) in far)
             {
                 var isl = Inst(OwnModel("SM_FloatingIsland_Small"), env, p, y, s, "SM_FloatingIsland_Far");
                 Static(isl, 0.1f); SetupLOD(isl, false); Shadows(isl, false);
+                if (p.z > 40f)   // the islet north of the balcony: the telescope starts aimed at it
+                {
+                    scopeTarget = new GameObject("TelescopeAimTarget").transform; scopeTarget.SetParent(env, false);
+                    scopeTarget.position = SkywardUtil.WorldBounds(isl).center;
+                }
             }
 
             var floor = Inst(OwnModel("SM_Floor_Tiles"), structure, Vector3.zero); Static(floor, 1f); MeshColliders(floor);
             var dome = Inst(OwnModel("SM_Dome_Structure"), structure, Vector3.zero); Static(dome, 0.5f); SetupLOD(dome, true); MeshColliders(dome);
             var glass = Inst(OwnModel("SM_Dome_Glass"), structure, Vector3.zero);
-            Static(glass, 1f, NoGI); Shadows(glass, false); MeshColliders(glass);   // glass: no GI contribution, no shadows
+            Static(glass, 1f, NoGI); Shadows(glass, false); GlassCollider(glass);   // glass: no GI contribution, no shadows, two-sided collider
             for (int k = 0; k < 4; k++)
             {
                 var pl = Inst(OwnModel("SM_Planter_Bed"), structure, Vector3.zero, 45f + 90f * k, 1f, "SM_Planter_Bed_" + k);
@@ -183,6 +254,33 @@ namespace SkywardObservatory.EditorTools
             var bridge = Inst(OwnModel("SM_Walkway_Bridge"), structure, new Vector3(0f, 0f, -14.5f)); Static(bridge, 0.7f); MeshColliders(bridge);
             var dock = Inst(OwnModel("SM_Dock_Platform"), structure, new Vector3(0f, 0f, -22.5f)); Static(dock, 0.7f); MeshColliders(dock);
             var balcony = Inst(OwnModel("SM_Balcony_Observation"), structure, new Vector3(0f, 0f, 9.6f)); Static(balcony, 0.7f); MeshColliders(balcony);
+
+            // ---------------------------------------------------------- doors (front = bridge side, back = balcony side)
+            // the dome's two door bays (15 deg wide, open below the first ring) get a double glass door 9.4 m from the centre;
+            // the leaves swing into the hall. Leaves: BoxCollider + kinematic Rigidbody (solid), root: trigger for the raycast.
+            var doorsRoot = new GameObject("Doors").transform; doorsRoot.SetParent(structure, false);
+            foreach (var (a, label) in new[] { (270f, "Pintu Depan"), (90f, "Pintu Belakang") })
+            {
+                var pos = Polar(9.4f, a, 0f);
+                var door = Inst(OwnModel("SM_Door"), doorsRoot, pos, YawTowards(Vector3.zero, pos), 1f, "SM_Door_" + (a > 180f ? "Front" : "Back"));
+                Dynamic(door, true);
+                var frame = SkywardUtil.FindDeep(door.transform, "Door_Frame");
+                foreach (var mf in frame.GetComponentsInChildren<MeshFilter>()) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+                var leafs = new List<Transform>(); var angles = new List<float>();
+                foreach (var n in new[] { "Door_Leaf_L", "Door_Leaf_R" })
+                {
+                    var leaf = SkywardUtil.FindDeep(door.transform, n);
+                    leaf.gameObject.AddComponent<BoxCollider>();            // fits the leaf mesh
+                    var rb = leaf.gameObject.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
+                    // the leaf extends from its hinge towards local +X or -X; +90 deg about Y turns +X into -Z (= into the hall)
+                    float dir = Mathf.Sign(leaf.GetComponent<MeshFilter>().sharedMesh.bounds.center.x);
+                    leafs.Add(leaf); angles.Add(90f * dir);
+                }
+                door.layer = SkywardUtil.InteractableLayer;
+                var trig = door.AddComponent<BoxCollider>(); trig.isTrigger = true;
+                trig.center = new Vector3(0f, 1.4f, 0f); trig.size = new Vector3(2.7f, 2.8f, 0.5f);
+                door.AddComponent<DoorInteractable>().Setup(label, leafs.ToArray(), angles.ToArray());
+            }
 
             // ---------------------------------------------------------- Orrery (static pedestal, dynamic rings)
             var orrery = Inst(OwnModel("SM_Orrery_Core_01"), structure, Vector3.zero, 0f, 1f, "SM_Orrery_Core_01");
@@ -287,12 +385,37 @@ namespace SkywardObservatory.EditorTools
             Prop("painted_wooden_bench", props, new Vector3(-3.0f, 0f, -24.9f), 0f, 1f, true, true, true);
             Prop("wooden_crate_01", props, new Vector3(-2.9f, 0f, -20.3f), 10f, 1f, true, true, true);
             Prop("wooden_crate_01", props, new Vector3(-2.0f, 0f, -20.5f), -15f, 0.9f, true, true, true);
+            // rocks: a ring around the whole island rim (between the dome glass and the cliff edge), every ~18 deg,
+            // except in front of the balcony (north) and where the bridge leaves the island (south).
+            // The moss-rock set (6 rocks spread over ~6 m x 4 m) is split into single rocks, so each one sits on the island.
             var rocks = new GameObject("Rocks").transform; rocks.SetParent(env, false);
-            foreach (var (r, a, s) in new[] { (12.0f, 20f, 0.95f), (12.4f, 140f, 0.8f), (12.0f, 235f, 1.1f), (12.6f, 320f, 0.75f) })
-                Prop("boulder_01", rocks, Polar(r, a, 0f), Rnd(0, 360), s, true, true, false);
-            // the moss-rock set is ~6 m x 4 m: turn its long side along the rim (local X = tangent) so it stays outside the dome
-            foreach (var (r, a) in new[] { (12.2f, 40f), (12.2f, 195f), (12.4f, 300f) })
-                Prop("rock_moss_set_01", rocks, Polar(r, a, 0f), -a - 90f, 0.8f, true, true, false);
+            var boulderM = ExtModel("boulder_01"); var mossM = ExtModel("rock_moss_set_01");
+            int placed = 0, k2 = 0;
+            for (float a = 0f; a < 360f; a += 18f)
+            {
+                if ((a > 45f && a < 135f) || (a > 258f && a < 282f)) continue;
+                float deg = a + Rnd(-4f, 4f), r = Rnd(11.2f, 11.7f), d = Rnd(1.3f, 2.0f);
+                GameObject rock;
+                if (k2 % 3 == 0 && boulderM) rock = Inst(boulderM, rocks, Vector3.zero, Rnd(0, 360), 1f, "boulder_01");
+                else
+                {
+                    var set = Inst(mossM, rocks, Vector3.zero, 0f, 1f, "rock_moss_set_01");
+                    PrefabUtility.UnpackPrefabInstance(set, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                    var piece = set.transform.GetChild(k2 % set.transform.childCount);
+                    piece.SetParent(rocks, true);
+                    Object.DestroyImmediate(set);
+                    rock = piece.gameObject;
+                    rock.transform.rotation = Quaternion.Euler(0f, Rnd(0, 360), 0f) * rock.transform.rotation;
+                }
+                k2++;
+                if (!PlaceRock(rock, r, deg, d)) continue;
+                Static(rock, 0.5f); SetupLOD(rock, false);
+                foreach (var mf in rock.GetComponentsInChildren<MeshFilter>())
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(mf.name, "_LOD[1-9]"))
+                        mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+                placed++;
+            }
+            Debug.Log($"[Skyward] rim rocks placed: {placed}");
 
             // ---------------------------------------------------------- lights
             var sunGo = new GameObject("Directional Light_Sun");
@@ -413,19 +536,58 @@ namespace SkywardObservatory.EditorTools
             eye.localRotation = Quaternion.identity;
             scope.layer = SkywardUtil.InteractableLayer;
             BoxFromBounds(scope, scope, 0.1f);
-            scope.AddComponent<TelescopeInteractable>().Setup(tube, eye, fpc, cam, scopeVol);
+            scope.AddComponent<TelescopeInteractable>().Setup(tube, eye, fpc, cam, scopeVol, scope.GetComponentsInChildren<Renderer>(), scopeTarget);
             // (4) info plaques
             var lect = OwnModel("SM_InfoLectern");
             void Plaque(Vector3 pos, Vector3 readerPos, string title, string body)
             {
-                var go = Inst(lect, props, pos, YawTowards(pos, readerPos), 1f, "SM_InfoLectern");
+                // the lectern's reading plate tilts towards its local -Z, so -Z (not +Z) must face the reader
+                var go = Inst(lect, props, pos, YawTowards(pos, readerPos) + 180f, 1f, "SM_InfoLectern");
                 Static(go, 1f); go.layer = SkywardUtil.InteractableLayer;
                 BoxFromBounds(go, go, 0.08f);
                 go.AddComponent<InfoPlaqueInteractable>().Setup(title, body, null);
             }
             Plaque(new Vector3(2.6f, 0f, -21.0f), new Vector3(0f, 0f, -22.5f), "Dermaga Kedatangan", InfoText.Dock);
             Plaque(Polar(3.9f, 300f, 0f), Polar(6f, 300f, 0f), "Orrery Inti Surya", InfoText.Orrery);
-            Plaque(Polar(8.2f, 0f, 0f), Vector3.zero, "Flora Bioluminesen", InfoText.Flora);
+            Plaque(Polar(8.2f, 0f, 0f), Vector3.zero, "Koleksi Flora Nusantara", InfoText.Flora);
+
+            // (5) Flora Nusantara: a small label sign on the walkway next to each species + the plants themselves are clickable
+            void PlantInfo(GameObject target, string title, string body)
+            {
+                var col = target.GetComponent<Collider>();
+                if (col == null)
+                {
+                    var b = SkywardUtil.WorldBounds(target);
+                    var cap = target.AddComponent<CapsuleCollider>(); cap.isTrigger = true;   // click target only, not solid
+                    cap.center = target.transform.InverseTransformPoint(b.center);
+                    cap.radius = Mathf.Max(0.15f, Mathf.Min(b.extents.x, b.extents.z) / Mathf.Max(0.01f, target.transform.lossyScale.x));
+                    cap.height = b.size.y / Mathf.Max(0.01f, target.transform.lossyScale.y);
+                }
+                target.layer = SkywardUtil.InteractableLayer;
+                target.AddComponent<InfoPlaqueInteractable>().SetupWithPrompt(title, body, "[E] Info tanaman: " + title);
+            }
+            void PlantSign(Vector3 pos, Vector3 readerPos, string title, string body)
+            {
+                var go = Inst(lect, props, pos, YawTowards(pos, readerPos) + 180f, 0.8f, "SM_PlantLabel");
+                Ground(go, 0f);
+                Static(go, 1f); go.layer = SkywardUtil.InteractableLayer;
+                BoxFromBounds(go, go, 0.1f);
+                go.AddComponent<InfoPlaqueInteractable>().SetupWithPrompt(title, body, "[E] Baca label: " + title);
+            }
+            foreach (Transform t in plants)
+            {
+                if (t.name.Contains("PakisHaji")) PlantInfo(t.gameObject, "Pakis Haji", InfoText.PakisHaji);
+                else if (t.name.Contains("BungaBangkai")) PlantInfo(t.gameObject, "Bunga Bangkai", InfoText.BungaBangkai);
+                else if (t.name.Contains("Rafflesia")) PlantInfo(t.gameObject, "Rafflesia arnoldii", InfoText.Rafflesia);
+                else if (t.name.Contains("KantongSemar")) PlantInfo(t.gameObject, "Kantong Semar", InfoText.KantongSemar);
+                else if (t.name.Contains("AnggrekBulan")) PlantInfo(t.gameObject, "Anggrek Bulan", InfoText.AnggrekBulan);
+            }
+            // signs stand on the outer walkway (r 7.3) in front of each bed, facing the visitor; the orchid sign is by the pot at 35 deg
+            PlantSign(Polar(7.3f, 45f, 0f), Polar(8.6f, 45f, 0f), "Pakis Haji", InfoText.PakisHaji);
+            PlantSign(Polar(7.3f, 135f, 0f), Polar(8.6f, 135f, 0f), "Bunga Bangkai", InfoText.BungaBangkai);
+            PlantSign(Polar(7.3f, 315f, 0f), Polar(8.6f, 315f, 0f), "Rafflesia arnoldii", InfoText.Rafflesia);
+            PlantSign(Polar(7.3f, 225f, 0f), Polar(8.6f, 225f, 0f), "Kantong Semar", InfoText.KantongSemar);
+            PlantSign(Polar(8.1f, 26f, 0f), Polar(6.8f, 22f, 0f), "Anggrek Bulan", InfoText.AnggrekBulan);
             Plaque(new Vector3(2.4f, 0f, 11.4f), new Vector3(1f, 0f, 10.2f), "Balkon Observasi", InfoText.Balcony);
 
             // ---------------------------------------------------------- systems
@@ -515,11 +677,58 @@ namespace SkywardObservatory.EditorTools
             "yang bercahaya. Kecepatannya mengikuti cuaca: lambat saat hujan, sangat cepat saat Angin Aether.\n\n" +
             "Partikel energi (VFX_OrreryEnergy) mengorbit inti dalam ruang lokal. Sentuh inti surya [E] untuk memicu resonansi.";
         public const string Flora =
-            "Bedeng ini berisi koleksi Flora Nusantara: Pakis Haji (Cycas rumphii), Bunga Bangkai (Amorphophallus titanum) " +
-            "dan Rafflesia arnoldii dari hutan Sumatra, dikelilingi Kantong Semar (Nepenthes). Anggrek Bulan (Phalaenopsis amabilis), " +
-            "puspa pesona Indonesia, tumbuh di pot batu dekat dinding kubah.\n\n" +
-            "Semua tanaman memakai shader SG_FoliageWindGlow. Warna vertex R (0 di akar, 1 di ujung daun) menjadi masker angin " +
-            "dari parameter global _WindStrength yang diatur oleh konsol cuaca.";
+            "Observatorium ini merawat lima tanaman asli Indonesia:\n" +
+            "• Pakis Haji (Cycas rumphii) di bedeng timur laut dan barat daya\n" +
+            "• Bunga Bangkai (Amorphophallus titanum) di bedeng barat laut\n" +
+            "• Rafflesia arnoldii di bedeng tenggara\n" +
+            "• Kantong Semar (Nepenthes) di keempat bedeng, mengelilingi tanaman utama\n" +
+            "• Anggrek Bulan (Phalaenopsis amabilis) di pot batu dekat dinding kubah\n\n" +
+            "Setiap tanaman punya papan label kecil di jalur depan bedengnya. Arahkan crosshair ke label atau ke tanamannya, " +
+            "lalu tekan [E] untuk membaca keterangannya.";
+
+        public const string PakisHaji =
+            "Cycas rumphii  ·  suku Cycadaceae\n\n" +
+            "Meski bernama pakis, Pakis Haji bukan tumbuhan paku. Ia termasuk sikas, tumbuhan berbiji terbuka dari kelompok " +
+            "yang sudah ada sejak zaman dinosaurus, sehingga sering disebut \"fosil hidup\". Nama rumphii diambil dari Rumphius, " +
+            "ahli botani yang meneliti tumbuhan Ambon pada abad ke-17.\n\n" +
+            "Batangnya tegak dan tidak bercabang, dengan mahkota daun menyirip yang panjangnya bisa sampai 2 meter. Tanaman jantan " +
+            "membentuk kerucut, sedangkan tanaman betina menghasilkan biji. Pakis Haji tumbuh alami di pesisir Indonesia timur, " +
+            "terutama Maluku, dan banyak ditanam sebagai tanaman hias.";
+
+        public const string BungaBangkai =
+            "Amorphophallus titanum  ·  suku Araceae  ·  endemik Sumatra\n\n" +
+            "Bunga Bangkai memiliki perbungaan tidak bercabang terbesar di dunia, tingginya bisa lebih dari 3 meter. Yang tampak " +
+            "seperti satu bunga sebenarnya adalah tongkol berisi ratusan bunga kecil, dibungkus seludang merah keunguan.\n\n" +
+            "Bunganya hanya mekar sekitar 1–2 hari. Saat itu tongkolnya menghangat dan menyebarkan bau seperti daging busuk " +
+            "untuk memikat kumbang dan lalat penyerbuk. Tumbuhan ini tumbuh dari umbi yang beratnya bisa lebih dari 100 kg, dan " +
+            "bergantian antara fase daun (satu daun raksasa) dan fase bunga. IUCN menggolongkannya sebagai spesies terancam punah.";
+
+        public const string Rafflesia =
+            "Rafflesia arnoldii  ·  suku Rafflesiaceae  ·  puspa langka Indonesia\n\n" +
+            "Rafflesia arnoldii adalah bunga tunggal terbesar di dunia: diameternya bisa sekitar 1 meter dan beratnya sampai " +
+            "sekitar 10 kg. Tumbuhan ini parasit penuh. Ia tidak punya daun, batang, atau akar sendiri, dan hidup di dalam " +
+            "jaringan tumbuhan merambat Tetrastigma.\n\n" +
+            "Kuncupnya berkembang selama berbulan-bulan, tetapi bunganya hanya mekar sekitar satu minggu, dengan bau bangkai " +
+            "yang menarik lalat penyerbuk. Bunga ini ditemukan di Bengkulu pada tahun 1818. Jangan tertukar dengan Bunga Bangkai " +
+            "(Amorphophallus): keduanya berbau busuk, tetapi tumbuhannya berbeda.";
+
+        public const string KantongSemar =
+            "Nepenthes sp.  ·  suku Nepenthaceae  ·  tumbuhan karnivora\n\n" +
+            "Ujung daun Kantong Semar berubah menjadi kantong berisi cairan pencerna. Bibir kantongnya licin, sehingga serangga " +
+            "yang hinggap mudah tergelincir ke dalam lalu dicerna. Tutup di atas kantong membantu menahan air hujan agar " +
+            "cairannya tidak terlalu encer.\n\n" +
+            "Kantong Semar tumbuh di tanah yang miskin hara, seperti tanah gambut dan lereng pegunungan, jadi ia mengambil " +
+            "nitrogen dari mangsanya. Kalimantan dan Sumatra termasuk pusat keragaman Nepenthes di dunia, dan tanaman ini " +
+            "dilindungi di Indonesia.";
+
+        public const string AnggrekBulan =
+            "Phalaenopsis amabilis  ·  suku Orchidaceae  ·  puspa pesona Indonesia\n\n" +
+            "Anggrek Bulan adalah salah satu dari tiga bunga nasional Indonesia, bersama Melati (puspa bangsa) dan Rafflesia " +
+            "arnoldii (puspa langka). Kelopaknya putih dan lebar, dan satu tangkai bisa berbunga selama berminggu-minggu.\n\n" +
+            "Di alam, anggrek ini hidup menempel (epifit) pada batang pohon di hutan yang lembap, tetapi bukan parasit. Akarnya " +
+            "yang tebal menyerap air dari udara dan kulit pohon. Di observatorium, anggrek ini ditanam di pot batu dekat dinding " +
+            "kubah, tempat cahayanya terang tetapi tersaring kaca.";
+
         public const string Balcony =
             "Dari balkon ini terlihat kepulauan langit di sekitar observatorium. Gunakan teleskop kuningan [E] untuk memperbesar " +
             "pandangan, lalu gerakkan mouse untuk membidik.\n\n" +
