@@ -1,5 +1,5 @@
 """Skyward Botanical Observatory - procedural Blender models (made by the team, not downloaded).
-Run:  blender -b --factory-startup --python build_observatory.py -- <export_dir> <blend_out>
+Run:  blender -b --factory-startup --python build_observatory.py -- <export_dir> <blend_out> [asset1,asset2,...]
 Follows "Langkah 1" spec:
   * Metric, unit scale 1.0 (1 BU = 1 m), naming SM_[Asset]_[Variant]
   * quad-dominant meshes, light bevels, smooth shading + sharp edges by angle (30 deg) + Weighted Normal
@@ -14,6 +14,7 @@ from mathutils import Vector, Matrix, noise
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 EXPORT, BLEND_OUT = argv[0], argv[1]
+ONLY = set(argv[2].split(",")) if len(argv) > 2 else None   # optional: export only these assets
 os.makedirs(EXPORT, exist_ok=True)
 random.seed(11)
 rad = math.radians
@@ -445,17 +446,37 @@ def build_console():
         lamp = gm.finish(loc=(x, 0.24, 1.1)); lamp.parent = root; lamp.location = (x, 0.24, 1.1)
     register("SM_Weather_Console", root)
 
-# =================================================================== 2.3 BIOLUMINESCENT PLANTS
-# atlas regions (T_BioPlant_Atlas): leaf u 0..0.5 ; bark u 0.5..1 v 0..0.85 ; glow pod u 0.5..1 v 0.88..1
-def leaf_uv(lo): return (lo[0] * 0.5, lo[1])
-def bark_uv(u, v): return (0.5 + u * 0.5, v * 0.85)
-POD_UV = (0.75, 0.94)
+# =================================================================== 2.3 FLORA NUSANTARA (Indonesian plants)
+# Five plant species native to Indonesia, all built procedurally here and textured with one atlas
+# (T_Flora_Atlas, 1024 px, see flora_atlas.py). Vertex colour R = wind mask for SG_FoliageWindGlow
+# (0 = rooted / still, 1 = tip that sways most).
+#   Pakis Haji (Cycas rumphii), Bunga Bangkai (Amorphophallus titanum), Rafflesia arnoldii,
+#   Kantong Semar (Nepenthes), Anggrek Bulan (Phalaenopsis amabilis).
+REG = {
+    "leaf":    (0.00, 0.00, 0.50, 0.50),   # broad green leaf, mid rib at u = 0.5
+    "cycad":   (0.50, 0.00, 0.75, 0.50),   # narrow glossy cycad leaflet
+    "trunk":   (0.75, 0.00, 1.00, 0.50),   # cycad trunk with leaf-base scars / corm
+    "raff":    (0.00, 0.50, 0.25, 0.75),   # Rafflesia lobe: brick red with pale warts
+    "raff_c":  (0.25, 0.50, 0.50, 0.75),   # Rafflesia disc: dark maroon
+    "orchid":  (0.50, 0.50, 0.75, 0.75),   # Phalaenopsis petal: white, faint pink veins
+    "pitcher": (0.75, 0.50, 1.00, 0.75),   # Nepenthes pitcher: green -> red, speckles
+    "spathe":  (0.00, 0.75, 0.25, 1.00),   # Amorphophallus spathe: maroon with ribs
+    "spadix":  (0.25, 0.75, 0.50, 1.00),   # Amorphophallus spadix: cream yellow
+    "stem":    (0.50, 0.75, 0.75, 1.00),   # green stem / tendril
+    "rim":     (0.75, 0.75, 1.00, 1.00),   # pitcher peristome, orchid lip: red-orange ridges
+}
+FMAT = "Flora_Nusantara"
+
+def ruv(reg, u, v):
+    """UV inside an atlas region, inset 3 % so mipmaps do not bleed into the neighbour."""
+    r = REG[reg]; u = min(max(u, 0.0), 1.0); v = min(max(v, 0.0), 1.0)
+    return (r[0] + (r[2] - r[0]) * (0.03 + 0.94 * u), r[1] + (r[3] - r[1]) * (0.03 + 0.94 * v))
 
 class PlantMB(MB):
-    """MB that also stores a UV per loop (atlas layout) instead of box projection."""
+    """MB that stores a UV per loop (atlas layout) instead of box projection."""
     def __init__(self, name):
         super().__init__(name); self.uvs = {}
-    def fuv(self, verts, uvs, mat="BioPlant_Foliage"):
+    def fuv(self, verts, uvs, mat=FMAT):
         fa = self.f(verts, mat); self.uvs[fa] = uvs; return fa
     def finish_plant(self):
         bm = self.bm
@@ -463,7 +484,7 @@ class PlantMB(MB):
         for fa in bm.faces:
             uvs = self.uvs.get(fa)
             for i, l in enumerate(fa.loops):
-                l[uvl].uv = uvs[i] if uvs else POD_UV
+                l[uvl].uv = uvs[i] if uvs else ruv("stem", 0.5, 0.5)
         cl = bm.loops.layers.color.new("Col")
         for fa in bm.faces:
             for l in fa.loops: l[cl] = (self.col.get(l.vert, 0.0), 0, 0, 1)
@@ -475,127 +496,206 @@ class PlantMB(MB):
         for p in me.polygons: p.use_smooth = True
         return ob
 
-def leaflet(pm, base, direction, side, length, width, w0, w1, droop=0.25):
-    """Diamond leaf: base -> tip, folded along the mid rib (2 tris). UV covers the full leaf image."""
-    d = direction.normalized(); s = side.normalized()
-    up = d.cross(s).normalized()
-    tip = base + d * length - up * droop * length
-    mid = base + d * length * 0.45
-    l = pm.v(mid + s * width + up * width * 0.35, (w0 + w1) / 2)
-    r = pm.v(mid - s * width + up * width * 0.35, (w0 + w1) / 2)
-    b = pm.v(base, w0); t = pm.v(tip, w1)
-    pm.fuv((b, l, t), [leaf_uv((0.0, 0.0)), leaf_uv((0.0, 0.5)), leaf_uv((0.5, 1.0))])
-    pm.fuv((b, t, r), [leaf_uv((0.5, 0.0)), leaf_uv((0.5, 1.0)), leaf_uv((1.0, 0.5))])
+def _frame(d, s):
+    d = d.normalized(); s = (s - d * d.dot(s)).normalized(); up = d.cross(s).normalized()
+    if up.z < 0: up = -up
+    return d, s, up
 
-def ribbon(pm, pts, widths, w_vals, side_fn, v_range=(0.0, 1.0), uv_fn=None):
-    """Flat strip along a curve (frond stem / hanging strand)."""
-    L = []
-    for i, p in enumerate(pts):
-        s = side_fn(i) * widths[i]
-        L.append((pm.v(p + s, w_vals[i]), pm.v(p - s, w_vals[i])))
-    n = len(pts) - 1
+def blade(pm, base, direction, side, length, width, w0, w1, reg="leaf", n=6, droop=0.3, fold=0.25, shape=0.8):
+    """Leaf blade along 'direction': pointed tip, folded along the mid rib, drooping towards the tip."""
+    d, s, up = _frame(direction, side)
+    C, Lf, Rt, W = [], [], [], []
+    for i in range(n + 1):
+        t = i / n
+        wt = 0.0 if i == n else width * (0.08 + 0.92 * math.sin(math.pi * t) ** shape)
+        p = base + d * (length * t) - up * (droop * length * t * t)
+        wv = w0 + (w1 - w0) * t
+        C.append(pm.v(p, wv)); Lf.append(pm.v(p + s * wt + up * fold * wt, wv)); Rt.append(pm.v(p - s * wt + up * fold * wt, wv))
+        W.append(wt / width)
     for i in range(n):
-        v0 = v_range[0] + (v_range[1] - v_range[0]) * i / n
-        v1 = v_range[0] + (v_range[1] - v_range[0]) * (i + 1) / n
-        uv = uv_fn or bark_uv
-        pm.fuv((L[i][0], L[i][1], L[i + 1][1], L[i + 1][0]), [uv(0.0, v0), uv(0.2, v0), uv(0.2, v1), uv(0.0, v1)])
+        v0, v1 = i / n, (i + 1) / n
+        pm.fuv((C[i], C[i + 1], Lf[i + 1], Lf[i]),
+               [ruv(reg, .5, v0), ruv(reg, .5, v1), ruv(reg, .5 - .5 * W[i + 1], v1), ruv(reg, .5 - .5 * W[i], v0)])
+        pm.fuv((C[i], Rt[i], Rt[i + 1], C[i + 1]),
+               [ruv(reg, .5, v0), ruv(reg, .5 + .5 * W[i], v0), ruv(reg, .5 + .5 * W[i + 1], v1), ruv(reg, .5, v1)])
 
-def build_fern():
-    pm = PlantMB("SM_BioPlant_Fern")
-    rnd = random.Random(21)
-    fronds = 12
-    for k in range(fronds):
-        az = 2 * math.pi * k / fronds + rnd.uniform(-0.15, 0.15)
-        L = rnd.uniform(0.85, 1.15); lift = rnd.uniform(0.55, 0.8)
-        n = 14
-        out = Vector((math.cos(az), math.sin(az), 0))
-        pts = []
-        for i in range(n + 1):
-            t = i / n
-            # arching frond: rises then droops
-            pts.append(Vector((0, 0, 0.05)) + out * (L * t) + Vector((0, 0, lift * math.sin(t * math.pi * 0.85) * (1.0 - 0.35 * t))))
+def petal(pm, center, d, s, nrm, length, width, reg, w, nr=4, na=2, lift=0.0, curl=0.0, cup=0.0, t0=0.15):
+    """Rounded petal / flower lobe as a small grid. lift, curl (along nrm) are fractions of the length;
+    cup raises (or lowers, if negative) the side edges."""
+    d = d.normalized(); s = (s - d * d.dot(s)).normalized()
+    nrm = d.cross(s).normalized() if nrm is None else (nrm - d * d.dot(nrm) - s * s.dot(nrm)).normalized()
+    grid = []
+    for i in range(nr + 1):
+        t = i / nr
+        wt = 0.0 if i == nr else width * math.sin(math.pi * (t0 + (1 - t0) * t)) ** 0.6
+        row = []
+        for jq in range(-na, na + 1):
+            q = jq / na
+            p = center + d * (length * t) + s * (wt * q) + nrm * (cup * q * q * wt + (lift * t + curl * t ** 3) * length)
+            row.append((pm.v(p, w), 0.5 + 0.5 * q * (wt / width), t))
+        grid.append(row)
+    for i in range(nr):
+        for j in range(2 * na):
+            a, b, c, e = grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j]
+            pm.fuv((a[0], b[0], c[0], e[0]), [ruv(reg, a[1], a[2]), ruv(reg, b[1], b[2]), ruv(reg, c[1], c[2]), ruv(reg, e[1], e[2])])
+
+def tube(pm, pts, radius, reg, w, sides=6, taper=0.6, closed=False):
+    prof = [(radius * math.cos(2 * math.pi * j / sides), radius * math.sin(2 * math.pi * j / sides)) for j in range(sides)]
+    faces, rings = pm.sweep(pts, prof, FMAT, closed=closed, scale=lambda t: 1.0 - taper * t, caps=False, w=w)
+    n = len(pts) if closed else len(pts) - 1
+    for k, fa in enumerate(faces[: n * sides]):
+        seg, j = k // sides, k % sides
+        pm.uvs[fa] = [ruv(reg, j / sides, seg / n), ruv(reg, (j + 1) / sides, seg / n),
+                      ruv(reg, (j + 1) / sides, (seg + 1) / n), ruv(reg, j / sides, (seg + 1) / n)]
+    return faces, rings
+
+def lathe_r(pm, prof, segs, reg, c, w, wave=None):
+    """Revolve [(r, h)] around +Z through c. w: float or one value per profile row. wave(a, k) scales the radius."""
+    c = Vector(c); rings = []
+    for k, (r, h) in enumerate(prof):
+        ring = []
+        for i in range(segs):
+            a = 2 * math.pi * i / segs
+            rr = max(r, 0.0015) * (wave(a, k) if wave else 1.0)
+            ring.append(pm.v(c + Vector((rr * math.cos(a), rr * math.sin(a), h)), w[k] if isinstance(w, list) else w))
+        rings.append(ring)
+    nk = len(prof) - 1
+    for k in range(nk):
+        for i in range(segs):
+            j = (i + 1) % segs; u0, u1 = i / segs, (i + 1) / segs
+            pm.fuv((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]),
+                   [ruv(reg, u0, k / nk), ruv(reg, u1, k / nk), ruv(reg, u1, (k + 1) / nk), ruv(reg, u0, (k + 1) / nk)])
+    return rings
+
+# ------------------------------------------------------------------ Pakis Haji (Cycas rumphii), ~2.2 m
+def build_pakis_haji():
+    pm = PlantMB("Flora_PakisHaji"); rnd = random.Random(41)
+    HT = 1.25
+    tpts = [Vector((0.03 * math.sin(t * 2.0), 0.02 * math.sin(t * 2.7), HT * t)) for t in [i / 8 for i in range(9)]]
+    tube(pm, tpts, 0.17, "trunk", [0.08 * i / 8 for i in range(9)], sides=10, taper=0.25)
+    top = tpts[-1]
+    lathe_r(pm, [(0.128, 0.0), (0.10, 0.06), (0.04, 0.12), (0.0, 0.15)], 10, "trunk", top, [0.08, 0.1, 0.12, 0.14])
+    nf = 16
+    for k in range(nf):
+        az = 2 * math.pi * k / nf + rnd.uniform(-0.12, 0.12)
+        L = rnd.uniform(1.25, 1.6); rise = rnd.uniform(0.35, 0.6)
+        out = Vector((math.cos(az), math.sin(az), 0)); n = 12
+        pts = [top + Vector((0, 0, 0.06)) + out * (L * t) + Vector((0, 0, rise * math.sin(t * math.pi * 0.75) - 0.55 * t * t))
+               for t in [i / n for i in range(n + 1)]]
+        wv = [0.1 + 0.9 * (i / n) ** 1.2 for i in range(n + 1)]
+        tube(pm, pts, 0.018, "stem", wv, sides=4, taper=0.7)
         side = out.cross(Vector((0, 0, 1))).normalized()
-        wv = [ (i / n) ** 1.1 for i in range(n + 1)]
-        ribbon(pm, pts, [0.014 * (1 - 0.6 * i / n) for i in range(n + 1)], wv, lambda i: side)
-        for i in range(1, n):
-            t = i / n
-            d = (pts[i + 1] - pts[i]).normalized()
-            size = 0.2 * math.sin(math.pi * (0.15 + 0.85 * t)) + 0.04
-            for sgn in (1, -1):
-                ldir = (side * sgn * 0.85 + d * 0.55).normalized()
-                leaflet(pm, pts[i], ldir, d * -sgn, size, size * 0.28, wv[i], min(1.0, wv[i] + 0.08), droop=0.3)
-    # small glowing bulbs in the centre
-    for k in range(3):
-        a = 2 * math.pi * k / 3
-        res = bmesh.ops.create_icosphere(pm.bm, subdivisions=1, radius=0.06)
-        bmesh.ops.translate(pm.bm, vec=Vector((0.09 * math.cos(a), 0.09 * math.sin(a), 0.1)), verts=res["verts"])
-        for v in res["verts"]: pm.col[v] = 0.05
-        for fa in {f for v in res["verts"] for f in v.link_faces}: fa.material_index = pm.mi("BioPlant_Foliage")
-    ob = pm.finish_plant()
-    register("SM_BioPlant_Fern", ob)
-
-def build_tree():
-    pm = PlantMB("BioPlant_Tree")
-    rnd = random.Random(33)
-    H = 3.1
-    def wz(z): return max(0.0, min(1.0, (z / H) ** 1.4))
-    # trunk: gentle S-curve, 8 sides, tapered
-    tpts = [Vector((0.12 * math.sin(t * 2.4), 0.08 * math.sin(t * 3.1), H * 0.82 * t)) for t in [i / 10 for i in range(11)]]
-    prof = [(0.13 * math.cos(2 * math.pi * j / 8), 0.13 * math.sin(2 * math.pi * j / 8)) for j in range(8)]
-    faces, rings = pm.sweep(tpts, prof, "BioPlant_Foliage", scale=lambda t: 1.15 - 0.75 * t, caps=False,
-                            w=[wz(p.z) for p in tpts])
-    for k, fa in enumerate(faces):
-        seg = k // 8; j = k % 8
-        pm.uvs[fa] = [bark_uv(j / 8, seg / 10), bark_uv((j + 1) / 8, seg / 10), bark_uv((j + 1) / 8, (seg + 1) / 10), bark_uv(j / 8, (seg + 1) / 10)]
-    # root flare
-    for k in range(5):
-        a = 2 * math.pi * k / 5 + 0.3
-        p0 = Vector((0, 0, 0.25)); p1 = Vector((0.38 * math.cos(a), 0.38 * math.sin(a), 0.0))
-        fs, _ = pm.sweep([p0, (p0 + p1) / 2 + Vector((0, 0, 0.02)), p1], [(0.06, 0), (0, 0.06), (-0.06, 0), (0, -0.06)],
-                         "BioPlant_Foliage", caps=False, w=[0, 0, 0])
-        for fa in fs: pm.uvs[fa] = [bark_uv(0, 0), bark_uv(0.25, 0), bark_uv(0.25, 0.1), bark_uv(0, 0.1)]
-    tips = [tpts[-1]]
-    # branches
-    for k in range(4):
-        a = 2 * math.pi * k / 4 + rnd.uniform(-0.3, 0.3)
-        z0 = H * rnd.uniform(0.55, 0.75)
-        base = Vector((0.1 * math.sin(z0 / H * 2.4), 0, z0))
-        out = Vector((math.cos(a), math.sin(a), 0))
-        bpts = [base + out * (0.95 * t) + Vector((0, 0, 0.55 * math.sin(t * 1.4))) for t in [i / 6 for i in range(7)]]
-        bprof = [(0.05 * math.cos(2 * math.pi * j / 6), 0.05 * math.sin(2 * math.pi * j / 6)) for j in range(6)]
-        fs, _ = pm.sweep(bpts, bprof, "BioPlant_Foliage", scale=lambda t: 1.0 - 0.6 * t, caps=False, w=[wz(p.z) for p in bpts])
-        for i2, fa in enumerate(fs):
-            seg = i2 // 6; j = i2 % 6
-            pm.uvs[fa] = [bark_uv(j / 6, seg / 6), bark_uv((j + 1) / 6, seg / 6), bark_uv((j + 1) / 6, (seg + 1) / 6), bark_uv(j / 6, (seg + 1) / 6)]
-        tips.append(bpts[-1]); tips.append(bpts[4])
-    # canopy: broad leaves around every tip
-    for tp in tips:
-        for k in range(8):
-            a = 2 * math.pi * k / 8 + rnd.uniform(-0.2, 0.2)
-            d = Vector((math.cos(a), math.sin(a), rnd.uniform(0.1, 0.5)))
-            s = Vector((-math.sin(a), math.cos(a), 0))
-            wv = wz(tp.z)
-            leaflet(pm, tp, d, s, rnd.uniform(0.38, 0.55), 0.11, wv, 1.0, droop=0.35)
-    # hanging glowing strands (willow-like) from the branch tips
-    for tp in tips:
-        for k in range(3):
-            a = rnd.uniform(0, 2 * math.pi); r0 = rnd.uniform(0.1, 0.35)
-            start = tp + Vector((r0 * math.cos(a), r0 * math.sin(a), -0.05))
-            Ls = rnd.uniform(0.7, 1.25); n = 6
-            pts = [start + Vector((0.08 * math.sin(i * 0.9), 0.06 * math.cos(i * 1.1), -Ls * i / n)) for i in range(n + 1)]
-            w0 = wz(tp.z)
-            wv = [min(1.0, w0 + (1 - w0) * i / n) for i in range(n + 1)]
-            side = Vector((math.cos(a + 1.57), math.sin(a + 1.57), 0))
-            ribbon(pm, pts, [0.045] * (n + 1), wv, lambda i: side, uv_fn=lambda u, v: leaf_uv((0.45 + u, 0.1 + v * 0.8)))
-            # glowing pod at the strand end
-            res = bmesh.ops.create_icosphere(pm.bm, subdivisions=1, radius=0.05)
-            bmesh.ops.translate(pm.bm, vec=pts[-1], verts=res["verts"])
-            for v in res["verts"]: pm.col[v] = 1.0
-            for fa in {f for v in res["verts"] for f in v.link_faces}: fa.material_index = pm.mi("BioPlant_Foliage")
+        for i in range(2, n):
+            t = i / n; dseg = (pts[i + 1] - pts[i]).normalized()
+            size = 0.24 * math.sin(math.pi * (0.2 + 0.8 * t)) ** 0.7 + 0.04
+            for sub in (0.0, 0.5):
+                p = pts[i].lerp(pts[i + 1], sub)
+                for sgn in (1, -1):
+                    ldir = (side * sgn * 0.8 + dseg * 0.6 + Vector((0, 0, 0.12))).normalized()
+                    blade(pm, p, ldir, dseg, size, 0.017, wv[i], min(1.0, wv[i] + 0.06), reg="cycad", n=2, droop=0.15, fold=0.3)
     ob = pm.finish_plant()
     lods = add_lods(ob, [0.5, 0.25])
-    root = empty("SM_BioPlant_Tree"); parent_all(root, lods)
-    register("SM_BioPlant_Tree", root)
+    root = empty("SM_Flora_PakisHaji"); parent_all(root, lods)
+    register("SM_Flora_PakisHaji", root)
+
+# ------------------------------------------------------------------ Bunga Bangkai (Amorphophallus titanum), ~2.1 m
+def build_bunga_bangkai():
+    pm = PlantMB("Flora_BungaBangkai")
+    lathe_r(pm, [(0.0, 0.0), (0.22, 0.02), (0.26, 0.08), (0.2, 0.14), (0.12, 0.18)], 14, "trunk", (0, 0, 0), 0.0)
+    prof = [(0.14, 0.12), (0.26, 0.22), (0.38, 0.36), (0.44, 0.50), (0.48, 0.62), (0.56, 0.74), (0.66, 0.84)]
+    nk = len(prof) - 1
+    wave = lambda a, k: 1.0 + (0.012 + 0.10 * (k / nk) ** 3) * math.sin(7 * a) + 0.02 * math.sin(18 * a) * (k / nk)
+    lathe_r(pm, prof, 28, "spathe", (0, 0, 0), [0.0, 0.0, 0.02, 0.04, 0.06, 0.09, 0.12], wave=wave)
+    sp = [(0.10, 0.15), (0.135, 0.35), (0.14, 0.6), (0.125, 1.0), (0.10, 1.4), (0.07, 1.75), (0.04, 1.98), (0.0, 2.06)]
+    lathe_r(pm, sp, 14, "spadix", (0, 0, 0), [0.0, 0.02, 0.04, 0.08, 0.13, 0.18, 0.22, 0.24])
+    ob = pm.finish_plant()
+    lods = add_lods(ob, [0.5, 0.25])
+    root = empty("SM_Flora_BungaBangkai"); parent_all(root, lods)
+    register("SM_Flora_BungaBangkai", root)
+
+# ------------------------------------------------------------------ Rafflesia arnoldii, ~0.9 m across
+def build_rafflesia():
+    pm = PlantMB("SM_Flora_Rafflesia"); up = Vector((0, 0, 1))
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        d = Vector((math.cos(a), math.sin(a), 0)); s = Vector((-math.sin(a), math.cos(a), 0))
+        petal(pm, d * 0.17 + Vector((0, 0, 0.07)), d, s, up, 0.30, 0.17, "raff", 0.0, nr=5, na=4,
+              lift=-0.08, curl=-0.12, cup=-0.18, t0=0.25)
+    lathe_r(pm, [(0.2, 0.0), (0.21, 0.07), (0.2, 0.13), (0.16, 0.15), (0.13, 0.14), (0.12, 0.11)], 20, "raff", (0, 0, 0), 0.0)
+    lathe_r(pm, [(0.12, 0.11), (0.08, 0.10), (0.0, 0.105)], 20, "raff_c", (0, 0, 0), 0.0)
+    rnd = random.Random(7)
+    for i in range(18):
+        r = 0.02 + 0.075 * math.sqrt(rnd.random()); a = rnd.uniform(0, 2 * math.pi)
+        lathe_r(pm, [(0.008, 0.0), (0.006, 0.025), (0.0, 0.035)], 5, "raff_c", (r * math.cos(a), r * math.sin(a), 0.1), 0.0)
+    register("SM_Flora_Rafflesia", pm.finish_plant())
+
+# ------------------------------------------------------------------ Kantong Semar (Nepenthes), ~0.7 m clump
+def pitcher(pm, base, scale, w):
+    s = scale; base = Vector(base)
+    prof = [(0.0, 0.0), (0.035, 0.012), (0.05, 0.04), (0.048, 0.075), (0.034, 0.11), (0.036, 0.14), (0.042, 0.16)]
+    lathe_r(pm, [(r * s, h * s) for r, h in prof], 12, "pitcher", base, w)
+    rim_c = base + Vector((0, 0, 0.16 * s))
+    pts = [rim_c + Vector((0.042 * s * math.cos(2 * math.pi * i / 12), 0.042 * s * math.sin(2 * math.pi * i / 12), 0)) for i in range(12)]
+    tube(pm, pts, 0.007 * s, "rim", [w] * 12, sides=4, taper=0.0, closed=True)
+    petal(pm, rim_c + Vector((-0.04 * s, 0, 0.005)), Vector((0.45, 0, 1)), Vector((0, 1, 0)), None, 0.07 * s, 0.035 * s,
+          "pitcher", min(1.0, w + 0.05), nr=3, na=2, curl=-0.25, t0=0.3)      # lid leans over the mouth
+
+def build_kantong_semar():
+    pm = PlantMB("SM_Flora_KantongSemar"); rnd = random.Random(52)
+    for st in range(3):
+        a0 = 2 * math.pi * st / 3 + rnd.uniform(-0.3, 0.3)
+        out = Vector((math.cos(a0), math.sin(a0), 0))
+        Hs = rnd.uniform(0.45, 0.7); n = 6
+        pts = [out * (0.05 + 0.12 * t) + Vector((0, 0, Hs * t)) for t in [i / n for i in range(n + 1)]]
+        wv = [0.6 * i / n for i in range(n + 1)]
+        tube(pm, pts, 0.012, "stem", wv, sides=5, taper=0.5)
+        for i in range(1, n + 1):
+            t = i / n; p = pts[i]
+            la = a0 + i * 2.4
+            ld = Vector((math.cos(la), math.sin(la), 0.35)).normalized(); ls = Vector((-math.sin(la), math.cos(la), 0))
+            L = 0.36 - 0.12 * t
+            blade(pm, p, ld, ls, L, 0.07, wv[i], min(1.0, wv[i] + 0.35), reg="leaf", n=5, droop=0.35, fold=0.15, shape=0.6)
+            if i in (2, 4) or (i == 6 and st == 0):
+                tip = p + ld * (L * 0.95) + Vector((0, 0, -0.35 * L))
+                tp = [tip + Vector((0.02 * math.sin(j), 0.02 * math.cos(j), -0.05 * j)) for j in range(4)]
+                tube(pm, tp, 0.004, "stem", [min(1.0, wv[i] + 0.4)] * 4, sides=3, taper=0.2)
+                sc = rnd.uniform(0.85, 1.1)
+                end = tp[-1] - Vector((0, 0, 0.16 * sc))
+                end.z = max(end.z, 0.0)          # low pitchers rest on the soil instead of sinking into it
+                pitcher(pm, end, sc, min(1.0, wv[i] + 0.45))
+    for k in range(3):
+        a = rnd.uniform(0, 2 * math.pi); r = rnd.uniform(0.15, 0.3)
+        pitcher(pm, (r * math.cos(a), r * math.sin(a), 0.0), rnd.uniform(1.0, 1.3), 0.1)
+    register("SM_Flora_KantongSemar", pm.finish_plant())
+
+# ------------------------------------------------------------------ Anggrek Bulan (Phalaenopsis amabilis), ~0.6 m
+def orchid_flower(pm, c, facing, w, s=1.0):
+    f = facing.normalized()
+    side = f.cross(Vector((0, 0, 1))).normalized(); upv = side.cross(f).normalized()
+    if upv.z < 0: upv = -upv
+    for ang, L, W in ((90, 0.045, 0.018), (215, 0.042, 0.016), (325, 0.042, 0.016)):      # sepals
+        a = math.radians(ang); d = side * math.cos(a) + upv * math.sin(a)
+        petal(pm, c, d, d.cross(f), f, L * s, W * s, "orchid", w, nr=3, na=2, curl=-0.15, cup=0.1, t0=0.1)
+    for ang in (15, 165):                                                                     # two broad petals
+        a = math.radians(ang); d = side * math.cos(a) + upv * math.sin(a)
+        petal(pm, c, d, d.cross(f), f, 0.05 * s, 0.03 * s, "orchid", w, nr=4, na=2, curl=-0.12, cup=0.08, t0=0.08)
+    petal(pm, c + f * 0.004 * s, -upv, side, f, 0.028 * s, 0.012 * s, "rim", w, nr=3, na=2, lift=0.25, cup=0.4, t0=0.2)   # lip
+    lathe_r(pm, [(0.0, 0.0), (0.006 * s, 0.004 * s), (0.004 * s, 0.014 * s), (0.0, 0.016 * s)], 6, "spadix", c, w)        # column
+
+def build_anggrek_bulan():
+    pm = PlantMB("SM_Flora_AnggrekBulan"); rnd = random.Random(63)
+    for k in range(4):
+        a = 2 * math.pi * k / 4 + 0.4 + rnd.uniform(-0.15, 0.15)
+        d = Vector((math.cos(a), math.sin(a), 0.25)).normalized(); s = Vector((-math.sin(a), math.cos(a), 0))
+        blade(pm, Vector((0, 0, 0.02)), d, s, rnd.uniform(0.22, 0.28), 0.06, 0.0, 0.25, reg="leaf", n=6, droop=0.25, fold=0.12, shape=0.5)
+    n = 10
+    pts = [Vector((0.35 * t * t, 0.0, 0.03 + 0.55 * math.sin(t * math.pi * 0.62))) for t in [i / n for i in range(n + 1)]]
+    wv = [0.1 + 0.9 * i / n for i in range(n + 1)]
+    tube(pm, pts, 0.005, "stem", wv, sides=4, taper=0.3)
+    for j, i in enumerate((5, 6, 7, 8, 9, 10)):
+        face = Vector((0.35, 0.6 if j % 2 == 0 else -0.6, -0.15)).normalized()
+        orchid_flower(pm, pts[i] + Vector((0, 0, -0.03)) + face * 0.01, face, wv[i], s=rnd.uniform(0.9, 1.05))
+    register("SM_Flora_AnggrekBulan", pm.finish_plant())
 
 # =================================================================== ISLANDS
 def island(name, rtop, depth, seed, segs=64, rows=16):
@@ -779,7 +879,8 @@ def build_lectern():
 # =================================================================== MAIN
 clean()
 build_dome(); build_floor(); build_planter(); build_pots(); build_orrery(); build_console()
-build_fern(); build_tree(); build_islands(); build_bridge(); build_dock(); build_balcony()
+build_pakis_haji(); build_bunga_bangkai(); build_rafflesia(); build_kantong_semar(); build_anggrek_bulan()
+build_islands(); build_bridge(); build_dock(); build_balcony()
 build_lamps(); build_telescope(); build_lectern()
 
 bpy.ops.wm.save_as_mainfile(filepath=BLEND_OUT)
@@ -789,6 +890,7 @@ def tris(o):
 
 report = []
 for name, roots in ASSETS.items():
+    if ONLY and name not in ONLY: continue
     bpy.ops.object.select_all(action='DESELECT')
     def sel(o):
         o.select_set(True)
@@ -796,7 +898,7 @@ for name, roots in ASSETS.items():
     for r in roots: sel(r)
     bpy.context.view_layer.objects.active = roots[0]
     # spec 3.2: rotation (0,0,0) and scale (1,1,1) applied; locations are kept (pivots)
-    plant = "BioPlant" in name
+    plant = "Flora" in name
     kw = dict(filepath=os.path.join(EXPORT, name + ".fbx"), use_selection=True, global_scale=1.0,
               apply_scale_options='FBX_SCALE_NONE', axis_forward='-Z', axis_up='Y', bake_space_transform=True,
               object_types={'MESH', 'EMPTY'}, use_mesh_modifiers=True, mesh_smooth_type='OFF', use_tspace=True,

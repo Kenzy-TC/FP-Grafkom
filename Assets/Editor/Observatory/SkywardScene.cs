@@ -202,30 +202,35 @@ namespace SkywardObservatory.EditorTools
             var desk = SkywardUtil.FindDeep(console.transform, "Console_Desk");
             Static(desk.gameObject, 1f); Shadows(desk.gameObject, true); MeshColliders(desk.gameObject);
 
-            // ---------------------------------------------------------- plants (dynamic: vertex wind -> light probes)
-            var fern = OwnModel("SM_BioPlant_Fern"); var tree = OwnModel("SM_BioPlant_Tree");
+            // ---------------------------------------------------------- plants: Flora Nusantara (dynamic: vertex wind -> light probes)
+            var pakis = OwnModel("SM_Flora_PakisHaji"); var bangkai = OwnModel("SM_Flora_BungaBangkai");
+            var raff = OwnModel("SM_Flora_Rafflesia"); var semar = OwnModel("SM_Flora_KantongSemar"); var anggrek = OwnModel("SM_Flora_AnggrekBulan");
             for (int k = 0; k < 4; k++)
             {
                 float c = 45f + 90f * k;
-                if (k % 2 == 0)
+                var centre = Polar(5.6f, c, 0.38f);
+                if (k % 2 == 0)        // Pakis Haji (Cycas rumphii) in two opposite beds
                 {
-                    var t = Inst(tree, plants, Polar(5.6f, c, 0.38f), Rnd(0, 360), Rnd(0.95f, 1.1f), "SM_BioPlant_Tree");
+                    var t = Inst(pakis, plants, centre, Rnd(0, 360), Rnd(0.95f, 1.1f), "SM_Flora_PakisHaji");
                     Dynamic(t, false); SetupLOD(t, false);
-                    var cap = t.AddComponent<CapsuleCollider>(); cap.radius = 0.22f; cap.height = 2.4f; cap.center = new Vector3(0, 1.2f, 0);
+                    var cap = t.AddComponent<CapsuleCollider>(); cap.radius = 0.22f; cap.height = 1.4f; cap.center = new Vector3(0, 0.7f, 0);
                 }
-                else Dynamic(Inst(fern, plants, Polar(5.6f, c, 0.38f), Rnd(0, 360), Rnd(1.2f, 1.4f), "SM_BioPlant_Fern"), false);
-                foreach (var (r, a) in new[] { (5.0f, -17f), (6.2f, -9f), (5.0f, 17f), (6.2f, 10f), (4.9f, 0f) })
+                else if (k == 1)       // Bunga Bangkai (Amorphophallus titanum)
                 {
-                    if (k % 2 == 0 && Mathf.Abs(a) < 1f) continue;
-                    Dynamic(Inst(fern, plants, Polar(r, c + a, 0.38f), Rnd(0, 360), Rnd(0.75f, 1.15f), "SM_BioPlant_Fern"), false);
+                    var t = Inst(bangkai, plants, centre, Rnd(0, 360), 1f, "SM_Flora_BungaBangkai");
+                    Dynamic(t, false); SetupLOD(t, false);
+                    var cap = t.AddComponent<CapsuleCollider>(); cap.radius = 0.45f; cap.height = 2.0f; cap.center = new Vector3(0, 1.0f, 0);
                 }
+                else Dynamic(Inst(raff, plants, centre, Rnd(0, 360), 1.1f, "SM_Flora_Rafflesia"), false);   // Rafflesia arnoldii
+                foreach (var (r, a) in new[] { (5.0f, -17f), (6.2f, -9f), (5.0f, 17f), (6.2f, 10f) })        // Kantong Semar around the hero plant
+                    Dynamic(Inst(semar, plants, Polar(r, c + a, 0.38f), Rnd(0, 360), Rnd(0.85f, 1.15f), "SM_Flora_KantongSemar"), false);
             }
             foreach (float a in new[] { 0f, 35f, 145f, 180f, 215f, 325f })
             {
                 var pot = Inst(OwnModel("SM_Pot_Stone"), structure, Polar(9.0f, a, 0f), Rnd(0, 360), 1f, "SM_Pot_Stone");
                 Static(pot, 1f); MeshColliders(pot);
                 float top = SkywardUtil.WorldBounds(pot).max.y - 0.06f;
-                Dynamic(Inst(fern, plants, Polar(9.0f, a, top), Rnd(0, 360), 0.6f, "SM_BioPlant_Fern_Potted"), false);
+                Dynamic(Inst(anggrek, plants, Polar(9.0f, a, top), Rnd(0, 360), 1f, "SM_Flora_AnggrekBulan"), false);   // Anggrek Bulan
             }
 
             // ---------------------------------------------------------- props (own)
@@ -502,7 +507,7 @@ namespace SkywardObservatory.EditorTools
     {
         public const string Dock =
             "Skyward Botanical Observatory berdiri di atas pulau batu yang melayang di antara awan. Kubah kaca dibangun di sini " +
-            "agar tanaman bioluminesen mendapat cahaya matahari penuh dan embun dari awan.\n\n" +
+            "agar koleksi Flora Nusantara di dalamnya mendapat cahaya matahari penuh dan embun dari awan.\n\n" +
             "Ikuti jembatan ke utara menuju kubah. Di dalam, Orrery berada di tengah aula, dan konsol cuaca di sisi utara " +
             "dapat mengubah iklim kubah: Cerah Keemasan, Hujan Mistis, atau Angin Aether.";
         public const string Orrery =
@@ -510,9 +515,11 @@ namespace SkywardObservatory.EditorTools
             "yang bercahaya. Kecepatannya mengikuti cuaca: lambat saat hujan, sangat cepat saat Angin Aether.\n\n" +
             "Partikel energi (VFX_OrreryEnergy) mengorbit inti dalam ruang lokal. Sentuh inti surya [E] untuk memicu resonansi.";
         public const string Flora =
-            "Pakis dan pohon di bedeng ini memakai shader SG_FoliageWindGlow. Warna vertex R (0 di akar, 1 di ujung daun) " +
-            "menjadi masker angin: ujung daun bergoyang paling kuat, akar tetap diam. Tepi daun memancarkan cahaya Fresnel yang berdenyut pelan.\n\n" +
-            "Kekuatan angin berasal dari parameter global _WindStrength yang diatur oleh konsol cuaca.";
+            "Bedeng ini berisi koleksi Flora Nusantara: Pakis Haji (Cycas rumphii), Bunga Bangkai (Amorphophallus titanum) " +
+            "dan Rafflesia arnoldii dari hutan Sumatra, dikelilingi Kantong Semar (Nepenthes). Anggrek Bulan (Phalaenopsis amabilis), " +
+            "puspa pesona Indonesia, tumbuh di pot batu dekat dinding kubah.\n\n" +
+            "Semua tanaman memakai shader SG_FoliageWindGlow. Warna vertex R (0 di akar, 1 di ujung daun) menjadi masker angin " +
+            "dari parameter global _WindStrength yang diatur oleh konsol cuaca.";
         public const string Balcony =
             "Dari balkon ini terlihat kepulauan langit di sekitar observatorium. Gunakan teleskop kuningan [E] untuk memperbesar " +
             "pandangan, lalu gerakkan mouse untuk membidik.\n\n" +

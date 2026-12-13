@@ -1,0 +1,11 @@
+profile,weather,view,resolution,frames,avg_fps,avg_ms,low1_fps,batches,setpass,drawcalls,triangles,vertices,shadow_casters,total_mem_mb,gfx_mem_mb,srp_batcher
+before,GoldenClear,BenchView_01_Dock,1920x1080,108,21.4,46.74,15.4,n/a,164,763,2068838,1641357,532,308.8,n/a,off
+before,GoldenClear,BenchView_02_HallEntrance,1920x1080,69,13.7,72.78,12.6,n/a,146,648,1235194,989524,408,309.7,n/a,off
+before,GoldenClear,BenchView_03_Console,1920x1080,82,16.3,61.20,15.1,n/a,135,345,851395,709496,179,309.7,n/a,off
+before,GoldenClear,BenchView_04_Garden,1920x1080,79,15.7,63.83,14.0,n/a,140,541,981077,803069,315,309.8,n/a,off
+before,GoldenClear,BenchView_05_Exterior,1920x1080,99,19.6,50.99,17.5,n/a,139,655,1864130,1480791,408,310.1,n/a,off
+before,MysticRain,BenchView_01_Dock,1920x1080,78,15.5,64.72,13.6,n/a,166,765,2069824,1643329,532,310.2,n/a,off
+before,MysticRain,BenchView_02_HallEntrance,1920x1080,65,12.9,77.81,12.0,n/a,148,650,1236211,991558,408,310.1,n/a,off
+before,MysticRain,BenchView_03_Console,1920x1080,75,14.9,67.13,13.6,n/a,137,347,852416,711539,179,310.1,n/a,off
+before,MysticRain,BenchView_04_Garden,1920x1080,72,14.4,69.68,13.4,n/a,142,543,982065,805044,315,309.3,n/a,off
+before,MysticRain,BenchView_05_Exterior,1920x1080,95,18.9,52.80,16.4,n/a,141,657,1865145,1482820,408,309.4,n/a,off

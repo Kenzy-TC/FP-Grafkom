@@ -50,12 +50,13 @@ A = 1 − roughness) dan AO. Konversi ini dilakukan oleh script `SourceTools~/pr
 ## Aset buatan sendiri (bukan eksternal)
 
 - **Semua model `SM_*`** dimodelkan secara prosedural di Blender 5.2 (`SourceTools~/build_observatory.py`):
-  kubah, kaca, lantai, bedeng, pot, Orrery, konsol cuaca, tanaman bioluminesen, pulau melayang, jembatan, dermaga,
-  balkon, lampu gantung, tiang lampu, teleskop, dan podium info.
+  kubah, kaca, lantai, bedeng, pot, Orrery, konsol cuaca, pulau melayang, jembatan, dermaga, balkon, lampu gantung,
+  tiang lampu, teleskop, podium info, dan 5 tanaman asli Indonesia (Flora Nusantara): Pakis Haji, Bunga Bangkai,
+  Rafflesia arnoldii, Kantong Semar, dan Anggrek Bulan.
 - **Tekstur sendiri** dibuat secara prosedural dengan Python/NumPy (`SourceTools~/process_textures.py`):
   - `T_FloorTiles_*` (ubin krem/celadon dengan inlay kuningan)
   - `T_BrassAged_*` (kuningan tua dengan patina verdigris)
-  - `T_BioPlant_Atlas`
+  - `T_Flora_Atlas` (atlas warna 5 tanaman Flora Nusantara, `SourceTools~/flora_atlas.py`)
   - `T_Frost_Normal` (embun di kaca)
   - tekstur partikel `T_Particle_*`
 - **Shader:** 3 Shader Graph (`SG_ObservatoryGlass`, `SG_FoliageWindGlow`, `SG_TriplanarMossRock`) dan `SkyboxBlend.shader`.

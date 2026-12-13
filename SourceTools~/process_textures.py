@@ -6,7 +6,6 @@ Run: blender -b --factory-startup --python process_textures.py -- <downloads_dir
 2) The team's OWN procedural textures (numpy, tileable):
      T_FloorTiles_*   observatory floor tiles with brass inlays (BaseColor/Normal/MetallicSmoothness)
      T_BrassAged_*    aged brass with verdigris patina (BaseColor/Normal/MetallicSmoothness)
-     T_BioPlant_Atlas leaf / bark / glow-pod atlas for the bioluminescent plants
      T_Frost_Normal   condensation droplets normal map for the dome glass (_FrostNormalMap)
      T_Particle_*     particle sprites (SoftGlow, RainStreak, Mist, Spark)"""
 import bpy, sys, os, glob, shutil, re
@@ -173,33 +172,7 @@ ms[..., 0] = 1 - patina
 ms[..., 3] = np.clip(0.72 * (1 - patina) + 0.22 * patina - grime * 0.4 + brushed * 0.08, 0, 1)
 own("BrassAged", "MetallicSmoothness", ms)
 
-# ---- Bioluminescent plant atlas (1024): leaf u<0.5 | bark u>0.5 v<0.85 | glow pod v>0.88
-A = 1024
-v, u = np.mgrid[0:A, 0:A].astype(np.float32) / A
-v = 1.0 - v                                       # image row 0 = top (v = 1)
-col = np.zeros((A, A, 3), np.float32)
-leaf = u < 0.5
-lu = u / 0.5                                      # 0..1 across the leaf, 0.5 = mid rib
-mid = np.clip(1 - np.abs(lu - 0.5) / 0.025, 0, 1)
-side = np.clip(1 - np.abs(((np.abs(lu - 0.5) * 1.6 - v * 0.9) * 9.0) % 1.0 - 0.5) / 0.08, 0, 1) * (np.abs(lu - 0.5) > 0.03)
-deep = np.array([0.04, 0.26, 0.24], np.float32); tip = np.array([0.20, 0.72, 0.58], np.float32)
-glow = np.array([0.55, 1.0, 0.92], np.float32)
-lc = mix(deep[None, None], tip[None, None], np.clip(v * 1.1, 0, 1))
-lc = lc * (0.9 + 0.2 * tnoise(A, (8, 16, 32), seed=21)[..., None])
-lc = mix(lc, glow[None, None], np.clip(mid * 0.9 + side * 0.45, 0, 1))
-edge_l = np.clip(1 - np.minimum(lu, 1 - lu) / 0.05, 0, 1)
-lc = mix(lc, np.array([0.38, 0.4, 0.95], np.float32)[None, None], edge_l * 0.5)   # violet rim
-col[leaf] = lc[leaf]
-bark = (~leaf) & (v < 0.86)
-streak = tnoise(A, (2, 4, 8, 16, 32), seed=22, stretch=(4.0, 0.15))
-bc = mix(np.array([0.10, 0.06, 0.10], np.float32)[None, None], np.array([0.26, 0.17, 0.24], np.float32)[None, None], streak)
-vein_b = np.clip(1 - np.abs(((u - 0.5) * 2 * 6 + streak * 0.6) % 1.0 - 0.5) / 0.04, 0, 1)
-bc = mix(bc, np.array([0.2, 0.75, 0.8], np.float32)[None, None], vein_b * 0.35)
-col[bark] = bc[bark]
-pod = (~leaf) & (v >= 0.86)
-pc = mix(np.array([0.5, 0.95, 1.0], np.float32)[None, None], np.array([0.95, 1.0, 1.0], np.float32)[None, None], tnoise(A, (4, 8), seed=23))
-col[pod] = pc[pod]
-own("BioPlant", "Atlas", srgb(col))
+# (plant atlas: see flora_atlas.py -> T_Flora_Atlas)
 
 # ---- Frost / condensation droplets normal map (512, tileable)
 F = 512

@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 2462dd74b55ffc348b47a8c735c6561b
+guid: 04ca91c2bdfff734d95d64c8e4850258
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
@@ -7,8 +7,8 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: BioPlant_Foliage
-    second: {fileID: 2100000, guid: 8e15c33a483203046a7323871cba9e66, type: 2}
+      name: Flora_Nusantara
+    second: {fileID: 2100000, guid: 704eb70d38bd82e4ab26197d79a91df5, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

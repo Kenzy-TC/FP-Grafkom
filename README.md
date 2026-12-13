@@ -24,7 +24,8 @@ punya pencahayaan lengkapnya sendiri.
 ## 1. Konsep
 
 Para botanis membangun **Skyward Botanical Observatory**, kubah kaca berangka kuningan, di atas pulau batu yang melayang.
-Di dalamnya tumbuh tanaman bioluminesen. Di tengah aula berdiri **Orrery**, model tata surya mekanis.
+Di dalamnya tumbuh koleksi **Flora Nusantara**, tanaman asli Indonesia: Pakis Haji, Bunga Bangkai, Rafflesia arnoldii,
+Kantong Semar, dan Anggrek Bulan. Di tengah aula berdiri **Orrery**, model tata surya mekanis.
 Konsol di sisi utara mengendalikan iklim kubah:
 
 | Mode | Suasana |
@@ -35,6 +36,16 @@ Konsol di sisi utara mengendalikan iklim kubah:
 
 Area yang bisa dijelajahi: **dermaga kedatangan** (titik spawn), jembatan, **aula utama** di bawah kubah,
 dan **balkon observasi** di belakang kubah dengan teleskop.
+
+**Koleksi Flora Nusantara** (semua dimodelkan sendiri di Blender, satu atlas tekstur `T_Flora_Atlas`):
+
+| Tanaman | Nama ilmiah | Tempat di scene |
+|---|---|---|
+| Pakis Haji | *Cycas rumphii* | tanaman utama bedeng timur laut & barat daya |
+| Bunga Bangkai | *Amorphophallus titanum* (endemik Sumatra) | tanaman utama bedeng barat laut |
+| Rafflesia | *Rafflesia arnoldii* (puspa langka) | tanaman utama bedeng tenggara |
+| Kantong Semar | *Nepenthes* sp. | mengelilingi tanaman utama di keempat bedeng |
+| Anggrek Bulan | *Phalaenopsis amabilis* (puspa pesona) | 6 pot batu di dekat dinding kubah |
 
 ## 2. Cara menjalankan
 
@@ -121,6 +132,7 @@ Material PBR di URP Lit memakai peta Base Color, Normal, MetallicSmoothness (R =
 | Material | Tekstur |
 |---|---|
 | `M_Floor_Tiles`, `M_Brass_Aged` | **tekstur buatan sendiri** (procedural NumPy): ubin krem/celadon dengan inlay kuningan; kuningan tua dengan patina verdigris |
+| `M_Flora_Nusantara` (Shader Graph) | **atlas buatan sendiri** `T_Flora_Atlas`: 11 area warna (daun, pelepah pakis haji, batang, kelopak Rafflesia, kelopak anggrek, kantong semar, seludang & tongkol bunga bangkai, dll.) |
 | `M_Brass_Polished`, `M_Pot_Stone`, `M_Console_Marble`, `M_Soil`, `M_Wood_Deck` | tekstur CC0 dari ambientCG |
 | Properti Poly Haven | material masing-masing; daun pakai alpha clip |
 
@@ -134,7 +146,7 @@ Pengaturan impor tekstur (`SkywardImport`):
 | Shader Graph | Dipakai di | Parameter exposed | Cara kerja |
 |---|---|---|---|
 | **SG_ObservatoryGlass** | `M_ObservatoryGlass` → SM_Dome_Glass | `_BaseTint`, `_EdgeColor`, `_FresnelPower`, `_Smoothness`, `_FrostNormalMap`, `_FrostTiling` | Fresnel mencampur warna dasar dan warna tepi (warna dan alpha). Normal map embun (Tiling & Offset) dikalikan oleh global **`_RainAmount`**. Hujan juga menaikkan opacity dan menurunkan smoothness. Transparan, dua sisi, tidak menulis depth, tidak menghasilkan bayangan |
-| **SG_FoliageWindGlow** | `M_BioPlant_Foliage` → pakis & pohon | `_BaseMap`, `_BaseColor`, `_WindSpeed`, `_WindScale`, `_GlowColor` (HDR), `_GlowIntensity`, `_GlowFresnelPower` | **Vertex:** noise dari posisi world XZ + waktu dikalikan **vertex color R** (0 di akar, 1 di ujung) dan global **`_WindStrength`**, lalu menggeser posisi vertex. **Fragment:** emisi Fresnel berdenyut (Sine Time) |
+| **SG_FoliageWindGlow** | `M_Flora_Nusantara` → 5 tanaman Flora Nusantara | `_BaseMap`, `_BaseColor`, `_WindSpeed`, `_WindScale`, `_GlowColor` (HDR), `_GlowIntensity`, `_GlowFresnelPower` | **Vertex:** noise dari posisi world XZ + waktu dikalikan **vertex color R** (0 di akar, 1 di ujung) dan global **`_WindStrength`**, lalu menggeser posisi vertex. **Fragment:** emisi Fresnel berdenyut (Sine Time) |
 | **SG_TriplanarMossRock** *(tambahan)* | `M_Island_Rock` → pulau melayang | `_RockMap`, `_RockNormal`, `_MossMap`, `_Tile`, `_MossAmount`, `_MossSharpness`, `_MossTint`, `_Smoothness` | Triplanar tanpa UV. Lumut muncul di permukaan yang menghadap ke atas (mask dari normal.y). Saat hujan, batu lebih gelap dan lebih mengilap (`_RainAmount`) |
 
 `_RainAmount` dan `_WindStrength` adalah property global (tidak di-expose) yang diatur oleh
@@ -191,7 +203,9 @@ Perbandingan **BEFORE** (`Observatory_Before.unity`) vs **AFTER** (`Observatory.
 | Tekstur | sumber (2K–4K, RGBA) | 1024/2048, BC7/BC5/BC6H, mipmap |
 
 **Perangkat uji:** laptop Intel Core i7-8565U, GPU terintegrasi **Intel UHD Graphics 620**, RAM 8 GB, Windows 10, Direct3D 11.
-Build Release, layar penuh 1920×1080, VSync off. Data mentah: `Docs/Benchmark/benchmark_*.csv`.
+Build Release, layar penuh 1920×1080, VSync off. Data mentah: `Docs/Benchmark/run1/` dan `Docs/Benchmark/run2/`.
+
+**Urutan pengukuran B-A-A-B:** run 1 menjalankan BEFORE lalu AFTER, run 2 (setelah laptop didinginkan 3 menit) menjalankan AFTER lalu BEFORE. Tabel di bawah adalah rata-rata kedua run. Urutan ini dipakai karena iGPU laptop melambat saat panas (thermal throttling): pada satu run saja, profil yang dijalankan kedua selalu dirugikan.
 
 **Kolom yang dibandingkan:**
 - **BEFORE:** baseline, preset Ultra.
@@ -202,47 +216,47 @@ Build Release, layar penuh 1920×1080, VSync off. Data mentah: `Docs/Benchmark/b
 
 | Metrik | BEFORE | AFTER – Ultra | AFTER – Performance | Δ BEFORE→AFTER Ultra | Δ BEFORE→AFTER Perf. |
 |---|---|---|---|---|---|
-| FPS rata-rata | 15.3 | 17.5 | 31.9 | +14% | +109% |
-| ms / frame | 66.2 | 58.6 | 32.1 | -12% | -52% |
-| 1% low FPS | 14.1 | 15.5 | 25.5 | +10% | +81% |
-| SetPass calls | 145 | 80 | 53 | -45% | -64% |
-| Draw calls | 610 | 532 | 301 | -13% | -51% |
-| Segitiga (termasuk shadow pass) | 1,241,017 | 1,109,202 | 589,166 | -11% | -53% |
-| Vertex | 1,159,258 | 1,061,202 | 558,979 | -8% | -52% |
-| Shadow casters | 381 | 189 | 120 | -51% | -69% |
-| Memori terpakai (MB) | 308 | 298 | 298 | -3% | -3% |
+| FPS rata-rata | 16.7 | 17.4 | 34.7 | +4% | +107% |
+| ms / frame | 60.9 | 58.9 | 29.7 | -3% | -51% |
+| 1% low FPS | 14.8 | 15.8 | 31.3 | +6% | +111% |
+| SetPass calls | 145 | 80 | 52 | -45% | -64% |
+| Draw calls | 590 | 526 | 298 | -11% | -50% |
+| Segitiga (termasuk shadow pass) | 1,400,126 | 1,173,564 | 619,624 | -16% | -56% |
+| Vertex | 1,124,846 | 1,043,323 | 548,290 | -7% | -51% |
+| Shadow casters | 368 | 189 | 120 | -49% | -67% |
+| Memori terpakai (MB) | 307 | 303 | 304 | -1% | -1% |
 
 **Cuaca Mystic Rain (hujan)** — rata-rata 5 titik kamera, 1920×1080
 
 | Metrik | BEFORE | AFTER – Ultra | AFTER – Performance | Δ BEFORE→AFTER Ultra | Δ BEFORE→AFTER Perf. |
 |---|---|---|---|---|---|
-| FPS rata-rata | 14.2 | 15.7 | 30.8 | +11% | +117% |
-| ms / frame | 71.4 | 64.6 | 33.1 | -10% | -54% |
-| 1% low FPS | 13.0 | 14.2 | 27.7 | +10% | +113% |
+| FPS rata-rata | 15.3 | 15.9 | 33.3 | +4% | +117% |
+| ms / frame | 66.3 | 63.6 | 31.0 | -4% | -53% |
+| 1% low FPS | 13.9 | 14.3 | 30.1 | +3% | +118% |
 | SetPass calls | 147 | 82 | 54 | -44% | -63% |
-| Draw calls | 612 | 534 | 303 | -13% | -50% |
-| Segitiga (termasuk shadow pass) | 1,242,023 | 1,110,142 | 590,095 | -11% | -52% |
-| Vertex | 1,161,270 | 1,063,081 | 560,837 | -8% | -52% |
-| Shadow casters | 381 | 189 | 120 | -51% | -69% |
-| Memori terpakai (MB) | 309 | 298 | 298 | -4% | -3% |
+| Draw calls | 592 | 528 | 299 | -11% | -49% |
+| Segitiga (termasuk shadow pass) | 1,401,130 | 1,174,498 | 620,554 | -16% | -56% |
+| Vertex | 1,126,854 | 1,045,189 | 550,149 | -7% | -51% |
+| Shadow casters | 368 | 189 | 120 | -49% | -67% |
+| Memori terpakai (MB) | 307 | 304 | 304 | -1% | -1% |
 
 **FPS per titik kamera** (cerah / hujan)
 
 | Titik kamera | BEFORE | AFTER – Ultra | AFTER – Performance |
 |---|---|---|---|
-| 01_Dock | 15.5 / 15.3 | 21.8 / 15.6 | 32.8 / 31.6 |
-| 02_HallEntrance | 13.3 / 11.7 | 14.3 / 13.5 | 27.1 / 26.6 |
-| 03_Console | 14.6 / 13.6 | 16.3 / 15.5 | 30.6 / 29.0 |
-| 04_Garden | 14.4 / 13.7 | 15.6 / 14.9 | 27.1 / 28.1 |
-| 05_Exterior | 18.6 / 16.7 | 19.3 / 19.0 | 42.1 / 38.5 |
+| 01_Dock | 19.0 / 15.6 | 20.0 / 15.9 | 35.5 / 34.5 |
+| 02_HallEntrance | 13.7 / 12.8 | 14.7 / 13.6 | 28.4 / 26.9 |
+| 03_Console | 16.1 / 15.0 | 16.5 / 15.8 | 32.4 / 30.6 |
+| 04_Garden | 15.5 / 14.4 | 15.9 / 15.2 | 31.4 / 30.0 |
+| 05_Exterior | 19.4 / 18.9 | 19.9 / 19.0 | 45.7 / 44.5 |
 
 **Analisis:**
 - **Optimasi scene bekerja di sisi CPU dan draw call:**
   - SetPass calls turun **sekitar 45%** (SRP Batcher + material bersama).
-  - Shadow casters turun **51%**.
-  - Draw calls turun 13%, dan segitiga turun 11% (LOD Group + bayangan dimatikan untuk kaca, daun, properti kecil, dan pulau).
-- **FPS hanya naik 11–14%** di preset Ultra, karena laptop uji dibatasi oleh *fill-rate* GPU: biaya per piksel di 1920×1080, bukan jumlah draw call. Contohnya MSAA 4x, SSAO, shadow 4 cascade, kubah kaca transparan yang menutupi layar, bloom, dan DOF.
-- **Preset Performance** menurunkan biaya per piksel itu, sehingga FPS naik **lebih dari 2×** (sekitar 31 FPS). Kualitas visualnya tetap mirip; perbandingannya ada di `Docs/Benchmark/*_HallEntrance_clear.png`.
+  - Shadow casters turun **49%**.
+  - Draw calls turun 11%, dan segitiga turun 16% (LOD Group + bayangan dimatikan untuk kaca, daun, properti kecil, dan pulau).
+- **FPS hanya naik sekitar 4%** di preset Ultra (selisih ini masih sekecil variasi antar-run), karena laptop uji dibatasi oleh *fill-rate* GPU: biaya per piksel di 1920×1080, bukan jumlah draw call. Contohnya MSAA 4x, SSAO, shadow 4 cascade, kubah kaca transparan yang menutupi layar, bloom, dan DOF.
+- **Preset Performance** menurunkan biaya per piksel itu, sehingga FPS naik **lebih dari 2×** (sekitar 33–35 FPS). Kualitas visualnya tetap mirip; perbandingannya ada di `Docs/Benchmark/*_HallEntrance_clear.png`.
 - **Target 60 FPS di 1080p belum tercapai** di iGPU ini, dan kami laporkan apa adanya. Di GPU diskrit, preset Ultra dipakai otomatis. Preset Performance otomatis aktif bila GPU terdeteksi Intel.
 - **Dua counter tidak tersedia:** "Batches" dan memori GPU tidak diekspos Unity pada build Release (tertulis n/a di CSV). Data lain berasal dari `ProfilerRecorder`.
 
@@ -262,6 +276,8 @@ Diambil dari build (1920×1080, preset Ultra, otomatis oleh benchmark). Semua ad
 | Konsol cuaca (tuas & lampu indikator) | Pulau melayang dari luar |
 | ![Aula hujan](Docs/Screenshots/05_MysticRain_HallEntrance.png) | ![Dermaga hujan](Docs/Screenshots/06_MysticRain_Dock.png) |
 | Aula, Mystic Rain (lightmap skenario hujan) | Dermaga, Mystic Rain |
+| ![Flora Nusantara](Docs/Screenshots/07_GoldenClear_Garden.png) | ![Flora Nusantara hujan](Docs/Screenshots/08_MysticRain_Garden.png) |
+| Bedeng Flora Nusantara: bunga bangkai, kantong semar, pakis haji, anggrek bulan di pot | Bedeng yang sama, Mystic Rain |
 
 ## 12. Struktur proyek
 
@@ -278,7 +294,7 @@ Assets/
   Lighting/              Lighting Settings + 3 LightmapScenario
   Scenes/                Observatory.unity (utama), Observatory_Before.unity (baseline)
   Settings/              URP asset, renderer, volume profile
-SourceTools~/            script Blender & Python yang membuat model/tekstur/shader graph (+ .blend), bench_table.py
+SourceTools~/            script Blender & Python yang membuat model/tekstur/shader graph (+ .blend), flora_atlas.py, bench_table.py
 Docs/                    screenshot & data benchmark
 ```
 

@@ -54,13 +54,14 @@ namespace SkywardObservatory.EditorTools
                 glass.SetColor("_EdgeColor", new Color(0.55f, 0.72f, 0.78f, 0.32f));
                 Save(glass);
             }
-            var fol = SG("M_BioPlant_Foliage", "SG_FoliageWindGlow");
+            var fol = SG("M_Flora_Nusantara", "SG_FoliageWindGlow");       // Indonesian plants (one atlas for all five species)
             if (fol)
             {
-                fol.SetTexture("_BaseMap", SkywardUtil.Tex(own + "/BioPlant/T_BioPlant_Atlas.png"));
-                fol.SetColor("_BaseColor", new Color(0.62f, 0.92f, 0.66f));
-                fol.SetFloat("_GlowIntensity", 0.35f);     // glow only on the Fresnel rim, not the whole leaf
-                fol.SetFloat("_GlowFresnelPower", 4f);
+                fol.SetTexture("_BaseMap", SkywardUtil.Tex(own + "/Flora/T_Flora_Atlas.png"));
+                fol.SetColor("_BaseColor", Color.white);
+                fol.SetColor("_GlowColor", new Color(0.55f, 0.85f, 0.6f));
+                fol.SetFloat("_GlowIntensity", 0.12f);     // faint Fresnel rim only (morning-dew sheen), colours come from the atlas
+                fol.SetFloat("_GlowFresnelPower", 5f);
                 Save(fol);
             }
             var rock = SG("M_Island_Rock", "SG_TriplanarMossRock");
@@ -159,7 +160,6 @@ namespace SkywardObservatory.EditorTools
             switch (s)
             {
                 case "Dome_Glass": return AssetDatabase.LoadAssetAtPath<Material>(P("M_ObservatoryGlass"));
-                case "BioPlant_Foliage": return AssetDatabase.LoadAssetAtPath<Material>(P("M_BioPlant_Foliage"));
                 case "Island_Rock": return AssetDatabase.LoadAssetAtPath<Material>(P("M_Island_Rock"));
                 default: return AssetDatabase.LoadAssetAtPath<Material>(P("M_" + s));
             }

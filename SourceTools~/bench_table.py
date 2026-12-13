@@ -1,6 +1,7 @@
 """Turn Benchmark/benchmark_before.csv + benchmark_after.csv into the markdown tables used in README.md.
 
-usage: python bench_table.py <benchmark_dir> [<out.md>]
+usage: python bench_table.py <benchmark_dir>[,<benchmark_dir2>,...] [<out.md>]
+Several directories (e.g. two runs in B-A-A-B order) are averaged together.
 Profiles: before (baseline, Ultra) | after (optimized, Ultra) | after_performance (optimized, Performance preset)
 """
 import csv
@@ -27,11 +28,11 @@ def mean(rows, key):
 
 
 def main():
-    d = Path(sys.argv[1])
     rows = []
-    for f in ("benchmark_before.csv", "benchmark_after.csv"):
-        with open(d / f, newline="", encoding="utf-8") as fh:
-            rows += list(csv.DictReader(fh))
+    for d in sys.argv[1].split(","):
+        for f in ("benchmark_before.csv", "benchmark_after.csv"):
+            with open(Path(d) / f, newline="", encoding="utf-8") as fh:
+                rows += list(csv.DictReader(fh))
     out = []
     for weather, wname in (("GoldenClear", "Golden Clear (cerah)"), ("MysticRain", "Mystic Rain (hujan)")):
         out.append(f"\n**Cuaca {wname}** — rata-rata 5 titik kamera, 1920×1080\n")
@@ -51,9 +52,9 @@ def main():
         cells = []
         for p, _ in PROFILES:
             c = [r for r in rows if r["profile"] == p and r["view"] == v]
-            cl = next((r["avg_fps"] for r in c if r["weather"] == "GoldenClear"), "–")
-            rn = next((r["avg_fps"] for r in c if r["weather"] == "MysticRain"), "–")
-            cells.append(f"{cl} / {rn}")
+            cl = mean([r for r in c if r["weather"] == "GoldenClear"], "avg_fps")
+            rn = mean([r for r in c if r["weather"] == "MysticRain"], "avg_fps")
+            cells.append(" / ".join("–" if x is None else f"{x:.1f}" for x in (cl, rn)))
         out.append(f"| {v.replace('BenchView_', '')} | " + " | ".join(cells) + " |")
     text = "\n".join(out) + "\n"
     if len(sys.argv) > 2:
